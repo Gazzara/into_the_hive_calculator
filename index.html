@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Into the Hive augment inventory and set calculator.">
+<title>Into the Hive</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #12141a;
+    --panel: #1b1e27;
+    --line: #2e3340;
+    --text: #e8e6e3;
+    --muted: #9a958c;
+    --accent: #e0a15a;
+    --bad: #e07a6a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+  }
+  .top, main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0 4px;
+  }
+  .head-actions { display: flex; align-items: center; gap: 10px; }
+  .head-actions button { padding: 3px 9px; font-size: 12px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+  #status { color: var(--muted); font-size: 13px; }
+  #toast {
+    position: fixed;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    z-index: 20;
+    padding: 8px 14px;
+    border-radius: 4px;
+    background: #242833;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  #toast.error {
+    background: #3a1c1c;
+    color: #f0c8c4;
+    border-color: var(--bad);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+    margin: 0 0 8px;
+  }
+  .controls.below { margin-bottom: 14px; }
+  .push { margin-left: auto; }
+  .block {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 14px 16px 8px;
+    margin: 16px 0 24px;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .results {
+    margin-top: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+  input, button, select {
+    font: inherit;
+    color: var(--text);
+    background: #101218;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 5px 8px;
+  }
+  input[type="number"] { width: 4.5rem; }
+  .stepper { display: inline-flex; align-items: stretch; gap: 4px; }
+  .stepper input { width: 2.6rem; padding: 5px 6px; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper button { min-width: 2rem; padding: 5px 0; }
+  .stepper button.arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    min-width: 0;
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 0;
+    line-height: 0;
+    color: var(--muted);
+  }
+  .stepper button.arrow svg { display: block; width: 15px; height: 15px; }
+  .stepper button.arrow:hover { color: var(--text); }
+  select.target {
+    width: 4.5rem;
+    padding: 4px 6px;
+    font-weight: 600;
+    text-align: center;
+    text-align-last: center;
+    cursor: pointer;
+    color: var(--muted);
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+  }
+  select.target::-ms-expand { display: none; }
+  select.target.pos { color: #6dca86; background: #1a2820; border-color: #2d4a38; }
+  select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
+  button { cursor: pointer; background: #242833; }
+  button:hover { border-color: var(--accent); }
+  #calc, #addAugment { color: #e3ffe9; background: #2d7a48; border-color: #6dca86; }
+  #resetTargets, button.drop { color: #ffe4e4; background: #8a3438; border-color: #e07a6a; }
+  button.drop {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 1.6rem;
+    padding: 0;
+    line-height: 0;
+  }
+  button.drop svg { display: block; width: 14px; height: 14px; }
+  .presets { flex-wrap: wrap; }
+  #presetName, #presetRename { width: 8rem; }
+  .preset { display: inline-flex; }
+  .preset button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .preset button.set {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left: 0;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 8px;
+    line-height: 0;
+    color: var(--muted);
+  }
+  .preset button.set svg { display: block; width: 14px; height: 14px; }
+  .preset button.set:hover { color: var(--text); }
+  #presetDialog {
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 16px;
+    width: min(22rem, calc(100% - 32px));
+  }
+  #presetDialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+  #presetDialog .controls { margin: 14px 0 0; }
+  #presetDelete { color: #ffe4e4; background: #8a3438; border-color: #e07a6a; }
+  .controls.after { margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  table.fit { width: max-content; }
+  table.fit th, table.fit td { padding: 3px 12px 3px 0; white-space: nowrap; }
+  table.fit th:last-child, table.fit td:last-child { padding-right: 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  th.sortable:hover { color: var(--text); }
+  th.sortable[data-dir="1"]::after { content: " \25b2"; color: var(--accent); }
+  th.sortable[data-dir="-1"]::after { content: " \25bc"; color: var(--accent); }
+  td.ids, td.num, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #augmentStatsTable th.occ, #augmentStatsTable td.occ { text-align: center; }
+  #augmentStatsTable td.ids { text-align: left; }
+  td.num { text-align: right; }
+  #resultsTable { width: max-content; }
+  #resultsTable td.fxcol, #resultsTable td:last-child { white-space: normal; }
+  #resultsTable td.fxcol { max-width: 16rem; }
+  #resultsTable td:last-child { max-width: 20rem; }
+  td.disc { white-space: nowrap; width: 1%; }
+  td.disc b.plus { color: #6dca86; }
+  td.disc b.minus { color: #e06a6a; }
+  .fxcol .picked { font-size: 11px; margin-top: 2px; }
+  .fx-red { color: #e06a6a; }
+  .fx-orange { color: #e0a15a; }
+  .fx-green { color: #6dca86; }
+  .fx-blue { color: #7eb6ef; }
+  .fx-purple { color: #c58be8; }
+  select option { background: #101218; }
+  .aug select.fx { width: 12.5rem; }
+  .field { position: relative; display: inline-flex; align-items: center; }
+  .field input { padding-right: 1.45rem; }
+  .aug .field { width: 100%; }
+  .aug input.note { width: 100%; min-width: 8rem; }
+  button.clear {
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+  }
+  button.clear svg { display: block; width: 14px; height: 14px; }
+  button.clear:hover { color: var(--text); background: transparent; }
+  .aug tr.off button.clear { opacity: 0.4; }
+  .aug td.grip { width: 3.4rem; cursor: grab; color: var(--muted); user-select: none; white-space: nowrap; }
+  .aug td.grip svg { display: block; width: 14px; height: 14px; }
+  .aug td.grip span { display: inline-flex; align-items: center; gap: 4px; }
+  .aug input.exclude { width: auto; margin: 0; }
+  .aug tr.over td { box-shadow: inset 0 2px 0 var(--accent); }
+  .aug tr.off input:not([type="checkbox"]), .aug tr.off select { opacity: 0.4; }
+  label.inline { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+  button.stale { border-color: var(--accent); color: var(--accent); }
+  .tabs { display: flex; gap: 8px; margin: 4px 0 0; }
+  .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="top">
+<header>
+  <h1>Into the Hive</h1>
+  <div class="head-actions">
+    <span id="status">Loading&hellip;</span>
+    <button type="button" id="exportConfig">Export</button>
+    <button type="button" id="importConfig">Import</button>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+  </div>
+</header>
+<div id="toast" hidden>Could not save to this browser</div>
+<nav class="tabs">
+  <button type="button" id="tabBtnAugments" aria-selected="true">Augments</button>
+  <button type="button" id="tabBtnCalculator" aria-selected="false">Calculator</button>
+</nav>
+</div>
+<main>
+  <div id="tab-calculator" hidden>
+  <section class="block">
+    <h2>Augments Calculator</h2>
+    <h2>Targets</h2>
+    <div class="controls presets below">
+      <label class="inline">Preset
+        <span class="field">
+          <input id="presetName" type="text">
+          <button type="button" id="clearPresetName" class="clear" aria-label="Clear preset name"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1"/><path d="M4.5 4.5 9.5 9.5M9.5 4.5 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg></button>
+        </span>
+      </label>
+      <button type="button" id="savePreset">Save</button>
+      <span id="presetList"></span>
+    </div>
+    <div class="controls">
+      <label class="inline">Pick
+        <span class="stepper">
+          <button type="button" id="pickDown" class="arrow" aria-label="Fewer picks"></button>
+          <input id="pick" type="number" min="1" max="5" value="3">
+          <button type="button" id="pickUp" class="arrow" aria-label="More picks"></button>
+        </span>
+      </label>
+      <label class="inline">Unmet Includes
+        <span class="stepper">
+          <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
+          <input id="allowInclude" type="number" min="0" value="0">
+          <button type="button" id="allowIncludeUp" class="arrow" aria-label="More unmet includes"></button>
+        </span>
+      </label>
+      <label class="inline">Unmet Excludes
+        <span class="stepper">
+          <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
+          <input id="allowExclude" type="number" min="0" value="0">
+          <button type="button" id="allowExcludeUp" class="arrow" aria-label="More unmet excludes"></button>
+        </span>
+      </label>
+      <label class="inline">Allow Overflow
+        <span class="stepper">
+          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Less overflow"></button>
+          <input id="allowOverflow" type="number" min="0" value="0">
+          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More overflow"></button>
+        </span>
+      </label>
+      <button type="button" id="resetTargets" class="push">Reset</button>
+    </div>
+    <table class="fit">
+      <thead><tr><th>Effect</th><th>Target</th></tr></thead>
+      <tbody id="effects"></tbody>
+    </table>
+    <div class="controls">
+      <button type="button" id="calc">Calculate</button>
+      <label class="inline">Auto Calculate
+        <input id="autoCalc" type="checkbox">
+      </label>
+      <label class="inline">Use Excluded Augments
+        <input id="ignoreExcludes" type="checkbox">
+      </label>
+    </div>
+    <div class="results">
+      <h2 id="resultTitle">Results</h2>
+      <table id="resultsTable">
+        <thead>
+          <tr><th>Augments</th><th>Discrepancy</th><th>Effects</th><th>Pieces</th></tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
+  <div id="tab-augments">
+  <section class="block">
+    <h2>Augments Inventory</h2>
+    <table class="aug">
+      <thead><tr><th></th><th>Exclude</th><th>Effect</th><th>Effect</th><th>Effect</th><th>Note</th><th></th></tr></thead>
+      <tbody id="augments"></tbody>
+    </table>
+    <p class="controls after">
+      <button id="addAugment" type="button">Add Augment</button>
+    </p>
+  </section>
+  <section class="block">
+    <h2>Augments Stats</h2>
+    <table class="fit" id="augmentStatsTable">
+      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Effect</th><th>Effect</th><th>Effect</th><th>#</th></tr></thead>
+      <tbody id="augmentStats"></tbody>
+    </table>
+  </section>
+  </div>
+<dialog id="presetDialog">
+  <h2>Preset</h2>
+  <label class="inline">Name
+    <input id="presetRename" type="text">
+  </label>
+  <div class="controls">
+    <button type="button" id="presetRenameSave">Rename</button>
+    <button type="button" id="presetDelete">Delete</button>
+    <button type="button" id="presetClose" class="push">Close</button>
+  </div>
+</dialog>
+</main>
+<script src="catalog.js"></script>
+<script src="search.js"></script>
+<script src="store.js"></script>
+<script>
+let view;
+let saveTimer;
+let dragFrom = null;
+let presetEditing = null;
+const $ = (id) => document.getElementById(id);
+
+function items(parent, list) {
+  list.forEach((item, i) => {
+    if (i) parent.append(document.createTextNode(", "));
+    const span = document.createElement("span");
+    const known = view.ui.targets.find((e) => e.name === item.name);
+    span.className = "fx-" + (known ? known.color : "");
+    span.textContent = item.name;
+    parent.append(span);
+    if (item.suffix) parent.append(document.createTextNode(item.suffix));
+  });
+}
+
+function signs(parent, list, sign, kind) {
+  for (const item of list) {
+    const line = document.createElement("div");
+    const mark = document.createElement("b");
+    mark.className = kind;
+    mark.textContent = sign;
+    line.append(mark, document.createTextNode(" "));
+    items(line, [{ name: item.name, suffix: item.n > 1 ? " \u00d7" + item.n : "" }]);
+    parent.append(line);
+  }
+}
+
+function formatOrder(order) {
+  return order.map((item) => {
+    const n = typeof item === "object" ? item.n : item;
+    const excluded = item && typeof item === "object" && item.excluded;
+    return excluded ? "(" + n + ")" : String(n);
+  }).join(" + ");
+}
+
+function paintResults() {
+  $("calc").classList.toggle("stale", view.stale);
+  const found = view.results;
+  const count = found.rows.length;
+  let title = "Results";
+  if (found.short) {
+    title = "Not Enough Augments";
+    if (found.available != null) {
+      title += " (" + found.available + " available";
+      if (found.pick != null) title += ", pick " + found.pick;
+      title += ")";
+    }
+    if (found.excluded && !found.usedExcluded) title += " \u00b7 " + found.excluded + " excluded";
+  } else if (found.impossible && found.impossible.length) {
+    title = "Impossible Targets";
+  } else if (found.met) {
+    const total = found.total != null ? found.total : count;
+    title = "Meets Targets (" + total + (total > count ? ", showing " + count : "") + ")";
+  } else if (count) {
+    const gap = found.gap;
+    const bits = [];
+    if (gap.missing) bits.push("missing " + gap.missing);
+    if (gap.overflow) bits.push("overflow " + gap.overflow);
+    if (gap.unwanted) bits.push("unwanted " + gap.unwanted);
+    title = "Closest (" + count + ")" + (bits.length ? " \u00b7 " + bits.join(", ") : "");
+  } else title = "No Match";
+  if (view.stale) title += " \u00b7 Out of Date";
+  $("resultTitle").textContent = title;
+  const body = $("results");
+  body.innerHTML = "";
+  for (const row of found.rows) {
+    const tr = document.createElement("tr");
+    const ids = document.createElement("td");
+    ids.className = "ids";
+    ids.textContent = formatOrder(row.order);
+    const disc = document.createElement("td");
+    disc.className = "disc";
+    signs(disc, row.plus, "+", "plus");
+    signs(disc, row.minus, "\u2212", "minus");
+    const effects = document.createElement("td");
+    effects.className = "fxcol";
+    const rest = document.createElement("div");
+    items(rest, row.rest);
+    const wanted = document.createElement("div");
+    wanted.className = "picked";
+    items(wanted, row.wanted);
+    effects.append(rest, wanted);
+    const pieces = document.createElement("td");
+    for (const piece of row.pieces) {
+      const line = document.createElement("div");
+      const id = document.createElement("b");
+      id.textContent = piece.excluded ? "(" + piece.n + ")" : String(piece.n);
+      line.append(id, document.createTextNode("  "));
+      items(line, piece.effects.map((name) => ({ name })));
+      pieces.append(line);
+    }
+    tr.append(ids, disc, effects, pieces);
+    body.append(tr);
+  }
+  applySort($("resultsTable"));
+}
+
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  const paths = {
+    left: ["M10.5 3 5.5 8l5 5"],
+    right: ["M5.5 3l5 5-5 5"],
+    minus: ["M4 8h8"],
+    grip: ["M6 4.5h.01M10 4.5h.01M6 8h.01M10 8h.01M6 11.5h.01M10 11.5h.01"]
+  }[name] || [];
+  for (const d of paths) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  if (name === "grip") {
+    svg.setAttribute("stroke-width", "2.2");
+  }
+  return svg;
+}
+
+function paintNavArrows() {
+  $("pickDown").append(icon("left"));
+  $("pickUp").append(icon("right"));
+  for (const id of ["allowIncludeDown", "allowExcludeDown", "allowOverflowDown"]) {
+    $(id).append(icon("left"));
+  }
+  for (const id of ["allowIncludeUp", "allowExcludeUp", "allowOverflowUp"]) {
+    $(id).append(icon("right"));
+  }
+}
+
+function paintEffects() {
+  const body = $("effects");
+  body.innerHTML = "";
+  for (const effect of view.ui.targets) {
+    const tr = document.createElement("tr");
+    const name = document.createElement("td");
+    const span = document.createElement("span");
+    span.className = "fx-" + effect.color;
+    span.textContent = effect.name;
+    name.append(span);
+    const cell = document.createElement("td");
+    const wrap = document.createElement("span");
+    wrap.className = "stepper";
+    const down = document.createElement("button");
+    down.type = "button";
+    down.className = "arrow";
+    down.setAttribute("aria-label", "Previous target for " + effect.name);
+    down.append(icon("left"));
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "arrow";
+    up.setAttribute("aria-label", "Next target for " + effect.name);
+    up.append(icon("right"));
+    const sel = document.createElement("select");
+    sel.className = "target";
+    for (const [value, label] of effect.options) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      sel.append(opt);
+    }
+    const paint = () => {
+      sel.value = effect.target;
+      sel.classList.toggle("pos", effect.target !== "any" && effect.target !== "no");
+      sel.classList.toggle("neg", effect.target === "no");
+    };
+    const step = (delta) => {
+      const values = effect.options.map(([value]) => value);
+      const at = values.indexOf(effect.target);
+      const next = values[Math.min(values.length - 1, Math.max(0, at + delta))];
+      if (next === effect.target) return;
+      effect.target = next;
+      paint();
+      act({ op: "target", name: effect.name, target: next }, "results");
+    };
+    paint();
+    down.addEventListener("click", () => step(-1));
+    up.addEventListener("click", () => step(1));
+    sel.addEventListener("change", () => {
+      effect.target = sel.value;
+      paint();
+      act({ op: "target", name: effect.name, target: sel.value }, "results");
+    });
+    wrap.append(down, sel, up);
+    cell.append(wrap);
+    tr.append(name, cell);
+    body.append(tr);
+  }
+}
+
+function effectSelect(value) {
+  const sel = document.createElement("select");
+  sel.append(document.createElement("option"));
+  for (const effect of view.ui.targets) {
+    const opt = document.createElement("option");
+    opt.value = effect.name;
+    opt.textContent = effect.name;
+    opt.className = "fx-" + effect.color;
+    sel.append(opt);
+  }
+  sel.value = value;
+  const hit = view.ui.targets.find((effect) => effect.name === sel.value);
+  sel.className = "fx" + (hit ? " fx-" + hit.color : "");
+  return sel;
+}
+
+function paintAugments() {
+  const body = $("augments");
+  body.innerHTML = "";
+  view.data.augments.forEach((aug, i) => {
+    const tr = document.createElement("tr");
+    if (aug.excluded) tr.className = "off";
+    tr.innerHTML = "<td class=\"grip\"></td><td><input class=\"exclude\" type=\"checkbox\"></td><td></td><td></td><td></td><td><span class=\"field\"><input class=\"note\"><button type=\"button\" class=\"clear\" aria-label=\"Clear note\"><svg viewBox=\"0 0 14 14\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1\"/><path d=\"M4.5 4.5 9.5 9.5M9.5 4.5 4.5 9.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1\" stroke-linecap=\"round\"/></svg></button></span></td><td></td>";
+    const grip = tr.cells[0];
+    const gripWrap = document.createElement("span");
+    gripWrap.append(icon("grip"), document.createTextNode(String(i + 1)));
+    grip.append(gripWrap);
+    grip.setAttribute("draggable", "true");
+    grip.addEventListener("dragstart", (e) => {
+      dragFrom = i;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(i));
+    });
+    tr.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      tr.classList.add("over");
+    });
+    tr.addEventListener("dragleave", () => tr.classList.remove("over"));
+    tr.addEventListener("drop", (e) => {
+      e.preventDefault();
+      tr.classList.remove("over");
+      if (dragFrom === i) return;
+      const from = dragFrom;
+      dragFrom = null;
+      act({ op: "move", from, to: i }, "all");
+    });
+    const exclude = tr.querySelector(".exclude");
+    exclude.checked = aug.excluded;
+    exclude.addEventListener("change", () => {
+      tr.classList.toggle("off", exclude.checked);
+      act({ op: "aug", i, field: "excluded", value: exclude.checked }, "results");
+    });
+    [0, 1, 2].forEach((slot) => {
+      const sel = effectSelect(aug.effects[slot]);
+      sel.addEventListener("change", () => {
+        const hit = view.ui.targets.find((effect) => effect.name === sel.value);
+        sel.className = "fx" + (hit ? " fx-" + hit.color : "");
+        act({ op: "aug", i, field: "effect", slot, value: sel.value }, "results");
+      });
+      tr.cells[2 + slot].append(sel);
+    });
+    const note = tr.querySelector(".note");
+    note.value = aug.note;
+    note.addEventListener("input", () => later({ op: "aug", i, field: "note", value: note.value }));
+    tr.querySelector(".clear").addEventListener("click", () => {
+      note.value = "";
+      note.dispatchEvent(new Event("input"));
+      note.focus();
+    });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "drop";
+    del.setAttribute("aria-label", "Delete augment " + (i + 1));
+    del.append(icon("minus"));
+    del.addEventListener("click", () => act({ op: "del", i }, "all"));
+    tr.cells[6].append(del);
+    body.append(tr);
+  });
+}
+
+function paintAugmentStats() {
+  const rank = (name) => {
+    const i = view.ui.targets.findIndex((effect) => effect.name === name);
+    return name && i >= 0 ? i : 999;
+  };
+  const groups = new Map();
+  view.data.augments.forEach((aug, i) => {
+    const effects = aug.effects.slice().sort((a, b) => rank(a) - rank(b));
+    const key = effects.join("\0");
+    let group = groups.get(key);
+    if (!group) {
+      group = { effects, nums: [], excluded: 0 };
+      groups.set(key, group);
+    }
+    group.nums.push(i + 1);
+    if (aug.excluded) group.excluded += 1;
+  });
+  const rows = [...groups.values()].sort((a, b) => {
+    for (let i = 0; i < 3; i++) {
+      const diff = rank(a.effects[i]) - rank(b.effects[i]);
+      if (diff) return diff;
+    }
+    return a.nums[0] - b.nums[0];
+  });
+  const body = $("augmentStats");
+  body.innerHTML = "";
+  for (const group of rows) {
+    const tr = document.createElement("tr");
+    const count = document.createElement("td");
+    count.className = "occ";
+    count.textContent = String(group.nums.length);
+    const excluded = document.createElement("td");
+    excluded.className = "occ";
+    excluded.textContent = group.excluded ? "(" + group.excluded + ")" : "";
+    tr.append(count, excluded);
+    for (const name of group.effects) {
+      const td = document.createElement("td");
+      if (name) {
+        const span = document.createElement("span");
+        const known = view.ui.targets.find((effect) => effect.name === name);
+        span.className = known ? "fx-" + known.color : "";
+        span.textContent = name;
+        td.append(span);
+      }
+      tr.append(td);
+    }
+    const nums = document.createElement("td");
+    nums.className = "ids";
+    nums.textContent = group.nums.join(", ");
+    tr.append(nums);
+    body.append(tr);
+  }
+}
+
+function paintPresets() {
+  const box = $("presetList");
+  box.innerHTML = "";
+  for (const name of view.ui.presets) {
+    const wrap = document.createElement("span");
+    wrap.className = "preset";
+    const load = document.createElement("button");
+    load.type = "button";
+    load.textContent = name;
+    load.addEventListener("click", () => {
+      $("presetName").value = name;
+      act({ op: "preset", action: "load", name }, "all");
+    });
+    const gear = document.createElement("button");
+    gear.type = "button";
+    gear.className = "set";
+    gear.setAttribute("aria-label", "Rename or delete preset " + name);
+    gear.innerHTML = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"2.1\"/><path d=\"M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1\"/></svg>";
+    gear.addEventListener("click", () => {
+      presetEditing = name;
+      $("presetRename").value = name;
+      $("presetDialog").showModal();
+    });
+    wrap.append(load, gear);
+    box.append(wrap);
+  }
+}
+
+function paint() {
+  $("pick").value = view.ui.pick;
+  $("autoCalc").checked = view.ui.autoCalc;
+  $("ignoreExcludes").checked = view.ui.ignoreExcludes;
+  $("allowInclude").value = view.ui.allowInclude;
+  $("allowExclude").value = view.ui.allowExclude;
+  $("allowOverflow").value = view.ui.allowOverflow;
+  showTab(view.ui.tab);
+  paintPresets();
+  paintEffects();
+  paintAugments();
+  paintAugmentStats();
+  paintResults();
+  applyAllSorts();
+}
+
+const TABS = ["augments", "calculator"];
+
+function showTab(name) {
+  if (!TABS.includes(name)) name = "augments";
+  for (const tab of TABS) {
+    const label = tab[0].toUpperCase() + tab.slice(1);
+    $("tab-" + tab).hidden = tab !== name;
+    $("tabBtn" + label).setAttribute("aria-selected", tab === name ? "true" : "false");
+  }
+}
+
+function later(op) {
+  $("status").textContent = "Saving\u2026";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => act(op, "results"), 250);
+}
+
+let toastTimer;
+
+function notify(text, isError) {
+  const toast = $("toast");
+  toast.textContent = text;
+  toast.classList.toggle("error", !!isError);
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+}
+
+function act(op, part) {
+  clearTimeout(saveTimer);
+  $("status").textContent = "Saving\u2026";
+  const saved = Store.apply(op);
+  view = Store.view();
+  if (part === "all") paint();
+  else if (part !== "none") {
+    paintResults();
+    paintAugmentStats();
+    applySort($("augmentStatsTable"));
+  }
+  if (!saved) notify("Could not save", true);
+  $("status").textContent = saved ? "Saved" : "Save failed";
+}
+
+function wireAllow(id, kind) {
+  const input = $(id);
+  const step = (delta) => {
+    input.value = String(Math.max(0, Number(input.value) + delta));
+    input.dispatchEvent(new Event("input"));
+  };
+  $(id + "Down").addEventListener("click", () => step(-1));
+  $(id + "Up").addEventListener("click", () => step(1));
+  input.addEventListener("input", () => {
+    if (input.value !== "" && Number(input.value) < 0) input.value = "0";
+    later({ op: "allow", kind, value: input.value });
+  });
+}
+
+function wirePick() {
+  const input = $("pick");
+  const step = (delta) => {
+    input.value = String(Math.min(5, Math.max(1, Number(input.value) + delta)));
+    input.dispatchEvent(new Event("input"));
+  };
+  $("pickDown").addEventListener("click", () => step(-1));
+  $("pickUp").addEventListener("click", () => step(1));
+  input.addEventListener("input", () => {
+    const n = Number(input.value);
+    if (input.value !== "" && n > 5) input.value = "5";
+    if (input.value !== "" && n < 1) input.value = "1";
+    act({ op: "pick", pick: input.value }, "results");
+  });
+}
+
+const SORTABLE = ["augmentStatsTable", "resultsTable"];
+const sortState = {};
+
+function sortValue(td) {
+  const text = (td.textContent || "").trim();
+  if (!text) return null;
+  if (/^\d+(\s*,\s*\d+)+$/.test(text)) {
+    const nums = text.split(",").map((part) => Number(part.trim()));
+    return { seq: nums };
+  }
+  if (/^[\d()+\s]+$/.test(text)) {
+    const nums = [];
+    const re = /\((\d+)\)|(\d+)/g;
+    let hit;
+    while ((hit = re.exec(text)) != null) nums.push(Number(hit[1] || hit[2]));
+    if (nums.length) return { seq: nums };
+  }
+  const cleaned = text.replace(/[\u00d7+%\s]/g, "");
+  if (/^-?\d+(\.\d+)?$/.test(cleaned)) return { num: Number(cleaned), seq: [] };
+  return { str: text.toLowerCase() };
+}
+
+function compareValues(a, b) {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  const an = "num" in a, bn = "num" in b;
+  if (an && bn) {
+    if (a.num !== b.num) return a.num - b.num;
+    return 0;
+  }
+  if (an) return -1;
+  if (bn) return 1;
+  if ("seq" in a && "seq" in b) {
+    const len = Math.min(a.seq.length, b.seq.length);
+    for (let i = 0; i < len; i++) {
+      if (a.seq[i] !== b.seq[i]) return a.seq[i] - b.seq[i];
+    }
+    return a.seq.length - b.seq.length;
+  }
+  if ("seq" in a) return -1;
+  if ("seq" in b) return 1;
+  return a.str.localeCompare(b.str);
+}
+
+function applySort(table) {
+  if (!table || !table.tHead || !table.tBodies[0]) return;
+  const state = sortState[table.id];
+  const heads = [...table.tHead.rows[0].cells];
+  heads.forEach((th, i) => {
+    th.classList.add("sortable");
+    if (state && state.index === i) th.dataset.dir = String(state.dir);
+    else delete th.dataset.dir;
+  });
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  rows.forEach((row, i) => {
+    if (row.dataset.orig === undefined) row.dataset.orig = String(i);
+  });
+  const original = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);
+  const order = state
+    ? (a, b) => {
+        const av = sortValue(a.cells[state.index]);
+        const bv = sortValue(b.cells[state.index]);
+        if (av === null && bv === null) return original(a, b);
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        const cmp = compareValues(av, bv);
+        return cmp ? cmp * state.dir : original(a, b);
+      }
+    : original;
+  rows.sort(order);
+  for (const row of rows) body.append(row);
+}
+
+function applyAllSorts() {
+  for (const id of SORTABLE) applySort($(id));
+}
+
+paintNavArrows();
+wirePick();
+wireAllow("allowInclude", "include");
+wireAllow("allowExclude", "exclude");
+wireAllow("allowOverflow", "overflow");
+$("resetTargets").addEventListener("click", () => {
+  $("presetName").value = "";
+  act({ op: "clear" }, "all");
+});
+$("autoCalc").addEventListener("change", () => act({ op: "auto", value: $("autoCalc").checked }, "results"));
+$("ignoreExcludes").addEventListener("change", () => act({ op: "ignore", value: $("ignoreExcludes").checked }, "results"));
+$("calc").addEventListener("click", () => act({ op: "calc" }, "results"));
+$("savePreset").addEventListener("click", () => {
+  const name = $("presetName").value.trim();
+  if (!name) return;
+  act({
+    op: "preset",
+    action: "save",
+    name,
+    pick: $("pick").value,
+    allowInclude: $("allowInclude").value,
+    allowExclude: $("allowExclude").value,
+    allowOverflow: $("allowOverflow").value,
+  }, "all");
+});
+$("presetName").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") $("savePreset").click();
+});
+$("clearPresetName").addEventListener("click", () => {
+  $("presetName").value = "";
+  $("presetName").focus();
+});
+$("presetRenameSave").addEventListener("click", () => {
+  const to = $("presetRename").value.trim();
+  const name = presetEditing;
+  if (!name || !to || to === name || view.ui.presets.includes(to)) return;
+  $("presetDialog").close();
+  act({ op: "preset", action: "rename", name, to }, "all");
+});
+$("presetRename").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") $("presetRenameSave").click();
+});
+$("presetDelete").addEventListener("click", () => {
+  const name = presetEditing;
+  $("presetDialog").close();
+  if (name) act({ op: "preset", action: "del", name }, "all");
+});
+$("presetClose").addEventListener("click", () => $("presetDialog").close());
+$("addAugment").addEventListener("click", () => {
+  act({ op: "add" }, "all");
+  const rows = $("augments").rows;
+  if (rows.length) {
+    const box = rows[rows.length - 1].querySelector("select.fx");
+    if (box) box.focus();
+  }
+});
+function stamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "_" + pad(d.getMonth() + 1) + "_" + pad(d.getDate()) +
+    "_" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+}
+
+$("exportConfig").addEventListener("click", () => {
+  const blob = new Blob([Store.exportJSON()], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "into_the_hive_calculator-" + stamp() + ".json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+});
+
+$("importConfig").addEventListener("click", () => $("importFile").click());
+
+$("importFile").addEventListener("change", async () => {
+  const input = $("importFile");
+  const file = input.files && input.files[0];
+  if (!file) return;
+  let text = "";
+  try {
+    text = await file.text();
+  } catch (err) {
+    notify("Could not read that file", true);
+    input.value = "";
+    return;
+  }
+  if (!Store.importJSON(text)) {
+    notify("That file is not a valid configuration", true);
+    input.value = "";
+    return;
+  }
+  delete sortState.augmentStatsTable;
+  delete sortState.resultsTable;
+  view = Store.view();
+  paint();
+  $("status").textContent = "Saved";
+  notify("Configuration imported");
+  input.value = "";
+});for (const tab of TABS) {
+  const label = tab[0].toUpperCase() + tab.slice(1);
+  $("tabBtn" + label).addEventListener("click", () => { showTab(tab); act({ op: "tab", tab }, "none"); });
+}
+document.addEventListener("click", (event) => {
+  const th = event.target.closest("th");
+  if (!th) return;
+  const table = th.closest("table");
+  if (!table || !SORTABLE.includes(table.id)) return;
+  const index = [...th.parentNode.cells].indexOf(th);
+  const current = sortState[table.id];
+  if (!current || current.index !== index) sortState[table.id] = { index, dir: 1 };
+  else if (current.dir === 1) sortState[table.id] = { index, dir: -1 };
+  else delete sortState[table.id];
+  applySort(table);
+});
+document.addEventListener("wheel", (event) => {
+  if (!event.shiftKey) return;
+  const block = event.target.closest(".block");
+  if (!block || block.scrollWidth <= block.clientWidth) return;
+  const delta = event.deltaX || event.deltaY;
+  if (!delta) return;
+  const before = block.scrollLeft;
+  block.scrollLeft = before + delta;
+  if (block.scrollLeft !== before) event.preventDefault();
+}, { passive: false });
+
+try {
+  view = Store.view();
+  paint();
+  const saved = Store.save();
+  if (!saved) notify("Could not save", true);
+  $("status").textContent = saved ? "Saved" : "Save failed";
+} catch (err) {
+  $("status").textContent = "Could not start";
+  notify("Could not start", true);
+  throw err;
+}
+</script>
+</body>
+</html>
