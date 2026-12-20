@@ -1,6 +1,8 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
+// A select of every bonus, colored to match the bonus it holds. The empty first
+// option is the blank slot, and the select itself stays plain while it is blank.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.append(document.createElement("option"));
@@ -12,9 +14,18 @@ function bonusSelect(value) {
     sel.append(opt);
   }
   sel.value = value;
+  paintSelectColor(sel);
+  return sel;
+}
+
+function paintSelectColor(sel) {
   const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
-  return sel;
+}
+
+function bonusColor(name) {
+  const hit = view.ui.targets.find((bonus) => bonus.name === name);
+  return hit ? "fx-" + hit.color : "";
 }
 
 function paintAugments() {
@@ -23,17 +34,62 @@ function paintAugments() {
   view.data.augments.forEach((aug, i) => {
     const tr = document.createElement("tr");
     if (aug.excluded) tr.className = "off";
-    tr.innerHTML = "<td class=\"grip\"></td><td><input class=\"exclude\" type=\"checkbox\"></td><td></td><td></td><td></td><td><span class=\"field\"><input class=\"note\"><button type=\"button\" class=\"clear\" aria-label=\"Clear note\"><svg viewBox=\"0 0 14 14\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1\"/><path d=\"M4.5 4.5 9.5 9.5M9.5 4.5 4.5 9.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1\" stroke-linecap=\"round\"/></svg></button></span></td><td></td>";
-    const grip = tr.cells[0];
+
+    const grip = document.createElement("td");
+    grip.className = "grip";
+    grip.setAttribute("draggable", "true");
     const gripWrap = document.createElement("span");
     gripWrap.append(icon("grip"), document.createTextNode(String(i + 1)));
     grip.append(gripWrap);
-    grip.setAttribute("draggable", "true");
     grip.addEventListener("dragstart", (e) => {
       dragFrom = i;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", String(i));
     });
+
+    const excludeCell = document.createElement("td");
+    const exclude = document.createElement("input");
+    exclude.type = "checkbox";
+    exclude.className = "exclude";
+    exclude.checked = aug.excluded;
+    exclude.setAttribute("aria-label", "Exclude augment " + (i + 1));
+    excludeCell.append(exclude);
+    exclude.addEventListener("change", () => {
+      tr.classList.toggle("off", exclude.checked);
+      act({ op: "aug", i, field: "excluded", value: exclude.checked }, "results");
+    });
+
+    tr.append(grip, excludeCell);
+    for (let slot = 0; slot < 3; slot++) {
+      const cell = document.createElement("td");
+      const sel = bonusSelect(aug.bonuses[slot]);
+      sel.addEventListener("change", () => {
+        paintSelectColor(sel);
+        act({ op: "aug", i, field: "bonus", slot, value: sel.value }, "results");
+      });
+      cell.append(sel);
+      tr.append(cell);
+    }
+
+    const note = document.createElement("input");
+    note.className = "note";
+    note.value = aug.note;
+    note.setAttribute("aria-label", "Note for augment " + (i + 1));
+    note.addEventListener("input", () => later({ op: "aug", i, field: "note", value: note.value }));
+    const noteCell = document.createElement("td");
+    noteCell.append(clearField(note, "Clear note"));
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "drop";
+    del.setAttribute("aria-label", "Delete augment " + (i + 1));
+    del.append(icon("minus"));
+    del.addEventListener("click", () => act({ op: "del", i }, "all"));
+    const delCell = document.createElement("td");
+    delCell.append(del);
+
+    tr.append(noteCell, delCell);
+
     tr.addEventListener("dragover", (e) => {
       e.preventDefault();
       tr.classList.add("over");
@@ -47,40 +103,12 @@ function paintAugments() {
       dragFrom = null;
       act({ op: "move", from, to: i }, "all");
     });
-    const exclude = tr.querySelector(".exclude");
-    exclude.checked = aug.excluded;
-    exclude.addEventListener("change", () => {
-      tr.classList.toggle("off", exclude.checked);
-      act({ op: "aug", i, field: "excluded", value: exclude.checked }, "results");
-    });
-    [0, 1, 2].forEach((slot) => {
-      const sel = bonusSelect(aug.bonuses[slot]);
-      sel.addEventListener("change", () => {
-        const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
-        sel.className = "fx" + (hit ? " fx-" + hit.color : "");
-        act({ op: "aug", i, field: "bonus", slot, value: sel.value }, "results");
-      });
-      tr.cells[2 + slot].append(sel);
-    });
-    const note = tr.querySelector(".note");
-    note.value = aug.note;
-    note.addEventListener("input", () => later({ op: "aug", i, field: "note", value: note.value }));
-    tr.querySelector(".clear").addEventListener("click", () => {
-      note.value = "";
-      note.dispatchEvent(new Event("input"));
-      note.focus();
-    });
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "drop";
-    del.setAttribute("aria-label", "Delete augment " + (i + 1));
-    del.append(icon("minus"));
-    del.addEventListener("click", () => act({ op: "del", i }, "all"));
-    tr.cells[6].append(del);
+
     body.append(tr);
   });
 }
 
+// Every distinct combination of bonuses, with the augment numbers that hold it.
 function paintAugmentStats() {
   const rank = (name) => {
     const i = view.ui.targets.findIndex((bonus) => bonus.name === name);
@@ -120,8 +148,7 @@ function paintAugmentStats() {
       const td = document.createElement("td");
       if (name) {
         const span = document.createElement("span");
-        const known = view.ui.targets.find((bonus) => bonus.name === name);
-        span.className = known ? "fx-" + known.color : "";
+        span.className = bonusColor(name);
         span.textContent = name;
         td.append(span);
       }

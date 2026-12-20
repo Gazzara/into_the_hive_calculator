@@ -63,15 +63,97 @@ function paintResults() {
   applySort($("resultsTable"));
 }
 
-function paintNavArrows() {
-  $("pickDown").append(icon("minus"));
-  $("pickUp").append(icon("plus"));
-  for (const id of ["allowIncludeDown", "allowExcludeDown", "allowOverflowDown"]) {
-    $(id).append(icon("minus"));
+// The steppers are plain buttons in the page; their − and + marks are drawn here
+// so the icons live in one place instead of in the markup.
+function paintSteppers() {
+  const marks = {
+    pickDown: "minus", pickUp: "plus",
+    allowIncludeDown: "minus", allowIncludeUp: "plus",
+    allowExcludeDown: "minus", allowExcludeUp: "plus",
+    allowOverflowDown: "minus", allowOverflowUp: "plus"
+  };
+  for (const id in marks) $(id).append(icon(marks[id]));
+}
+
+// The comparator and the value are one joined control. The comparator shows a
+// word only while the value is a number; on No and Any it steps aside and the
+// value takes the whole width, so the row never changes size.
+function bonusPicker(bonus) {
+  const picker = document.createElement("span");
+  picker.className = "bonus";
+
+  const down = document.createElement("button");
+  down.type = "button";
+  down.className = "step";
+  down.setAttribute("aria-label", "Previous target for " + bonus.name);
+  down.append(icon("minus"));
+
+  const group = document.createElement("span");
+  group.className = "joined";
+
+  const opSel = document.createElement("select");
+  opSel.className = "op";
+  opSel.setAttribute("aria-label", "Comparison for " + bonus.name);
+  for (const op of Catalog.OPS) {
+    const opt = document.createElement("option");
+    opt.value = op.id;
+    opt.textContent = op.label;
+    opSel.append(opt);
   }
-  for (const id of ["allowIncludeUp", "allowExcludeUp", "allowOverflowUp"]) {
-    $(id).append(icon("plus"));
+
+  const sel = document.createElement("select");
+  sel.className = "target";
+  sel.setAttribute("aria-label", "Target for " + bonus.name);
+  for (const value of Catalog.values(bonus.max)) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = Catalog.label(value);
+    sel.append(opt);
   }
+
+  const up = document.createElement("button");
+  up.type = "button";
+  up.className = "step";
+  up.setAttribute("aria-label", "Next target for " + bonus.name);
+  up.append(icon("plus"));
+
+  const render = () => {
+    const value = Catalog.targetValue(bonus.target);
+    const op = Catalog.targetOp(bonus.target);
+    const numeric = op !== null;
+    sel.value = value;
+    sel.classList.toggle("pos", numeric);
+    sel.classList.toggle("neg", bonus.target === "no");
+    sel.classList.toggle("idle", bonus.target === "any");
+    opSel.value = op === null ? ">=" : op;
+    opSel.classList.toggle("muted", !numeric);
+    opSel.disabled = !numeric;
+    group.classList.toggle("wide", !numeric);
+  };
+
+  const send = (value, op) => {
+    bonus.target = Catalog.makeTarget(value, op);
+    render();
+    act({ op: "target", name: bonus.name, target: bonus.target }, "results");
+  };
+
+  const step = (delta) => {
+    const values = Catalog.values(bonus.max);
+    const at = values.indexOf(Catalog.targetValue(bonus.target));
+    const next = values[Math.min(values.length - 1, Math.max(0, at + delta))];
+    if (next === Catalog.targetValue(bonus.target)) return;
+    send(next, Catalog.targetOp(bonus.target));
+  };
+
+  render();
+  down.addEventListener("click", () => step(-1));
+  up.addEventListener("click", () => step(1));
+  sel.addEventListener("change", () => send(sel.value, Catalog.targetOp(bonus.target)));
+  opSel.addEventListener("change", () => send(Catalog.targetValue(bonus.target), opSel.value));
+
+  group.append(opSel, sel);
+  picker.append(down, group, up);
+  return picker;
 }
 
 function paintBonusPicker() {
@@ -80,74 +162,9 @@ function paintBonusPicker() {
   for (const bonus of view.ui.targets) {
     const tr = document.createElement("tr");
     const name = document.createElement("td");
-    const span = document.createElement("span");
-    span.className = "fx-" + bonus.color;
-    span.textContent = bonus.name;
-    name.append(span);
+    bonusName(name, bonus);
     const cell = document.createElement("td");
-    const picker = document.createElement("span");
-    picker.className = "bonus";
-    const down = document.createElement("button");
-    down.type = "button";
-    down.className = "step";
-    down.setAttribute("aria-label", "Previous target for " + bonus.name);
-    down.append(icon("minus"));
-    const group = document.createElement("span");
-    group.className = "joined";
-    const opSel = document.createElement("select");
-    opSel.className = "op";
-    for (const [value, symbol, label] of Catalog.OPS) {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      opSel.append(opt);
-    }
-    const sel = document.createElement("select");
-    sel.className = "target";
-    for (const [value, label] of Catalog.valueOptions(bonus.cap)) {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      sel.append(opt);
-    }
-    const up = document.createElement("button");
-    up.type = "button";
-    up.className = "step";
-    up.setAttribute("aria-label", "Next target for " + bonus.name);
-    up.append(icon("plus"));
-    const paint = () => {
-      const value = Catalog.targetValue(bonus.target);
-      const op = Catalog.targetOp(bonus.target);
-      const numeric = op !== null;
-      sel.value = value;
-      sel.classList.toggle("pos", numeric);
-      sel.classList.toggle("neg", bonus.target === "no");
-      sel.classList.toggle("idle", bonus.target === "any");
-      opSel.value = op === null ? ">=" : op;
-      opSel.classList.toggle("muted", !numeric);
-      opSel.disabled = !numeric;
-      group.classList.toggle("wide", !numeric);
-    };
-    const send = (value, op) => {
-      bonus.target = Catalog.makeTarget(value, op);
-      paint();
-      act({ op: "target", name: bonus.name, target: bonus.target }, "results");
-    };
-    const step = (delta) => {
-      const values = Catalog.valueOptions(bonus.cap).map(([value]) => value);
-      const at = values.indexOf(Catalog.targetValue(bonus.target));
-      const next = values[Math.min(values.length - 1, Math.max(0, at + delta))];
-      if (next === Catalog.targetValue(bonus.target)) return;
-      send(next, Catalog.targetOp(bonus.target));
-    };
-    paint();
-    down.addEventListener("click", () => step(-1));
-    up.addEventListener("click", () => step(1));
-    sel.addEventListener("change", () => send(sel.value, Catalog.targetOp(bonus.target)));
-    opSel.addEventListener("change", () => send(Catalog.targetValue(bonus.target), opSel.value));
-    group.append(opSel, sel);
-    picker.append(down, group, up);
-    cell.append(picker);
+    cell.append(bonusPicker(bonus));
     tr.append(name, cell);
     body.append(tr);
   }
@@ -170,7 +187,7 @@ function paintPresets() {
     edit.type = "button";
     edit.className = "set";
     edit.setAttribute("aria-label", "Rename or delete preset " + name);
-    edit.innerHTML = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.9 2.2a3.4 3.4 0 0 0-4.2 4.2l-4.4 4.4a1.2 1.2 0 0 0 0 1.7l1.2 1.2a1.2 1.2 0 0 0 1.7 0l4.4-4.4a3.4 3.4 0 0 0 4.2-4.2l-2 2-1.7-.4-.4-1.7z\"/></svg>";
+    edit.append(icon("spanner"));
     edit.addEventListener("click", () => {
       presetEditing = name;
       $("presetRename").value = name;
@@ -212,7 +229,8 @@ function wirePick() {
 }
 
 function wireCalculator() {
-  paintNavArrows();
+  paintSteppers();
+  clearOn($("clearPresetName"), $("presetName"));
   wirePick();
   wireAllow("allowInclude", "include");
   wireAllow("allowExclude", "exclude");
@@ -241,10 +259,6 @@ function wireCalculator() {
   });
   $("presetName").addEventListener("keydown", (event) => {
     if (event.key === "Enter") $("savePreset").click();
-  });
-  $("clearPresetName").addEventListener("click", () => {
-    $("presetName").value = "";
-    $("presetName").focus();
   });
 
   $("presetRenameSave").addEventListener("click", () => {

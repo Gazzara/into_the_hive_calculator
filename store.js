@@ -4,35 +4,32 @@ var Store = (function () {
   var KEY = "into-the-hive";
   var FORMAT = "into-the-hive-config";
   var BONUSES = Catalog.BONUSES;
+  var SLOTS = 3;   // bonus slots on one augment
   var state = null;
   var cache = { results: null, stale: false };
 
-  function parseInt2(value, fallback, lo, hi) {
+  function cleanInt(value, fallback, lo, hi) {
     var number = Number(value);
     if (value === "" || value === null || value === undefined || !isFinite(number)) return fallback;
-    number = Math.trunc(number);
-    return Math.min(hi, Math.max(lo, number));
+    return Math.min(hi, Math.max(lo, Math.trunc(number)));
   }
 
   function cleanAllow(value) {
-    var number = Number(value);
-    if (value === "" || value === null || value === undefined || !isFinite(number)) return 0;
-    return Math.max(0, Math.trunc(number));
+    return cleanInt(value, 0, 0, Infinity);
   }
 
-  function cleanTarget(value, cap) {
-    var allowed = Catalog.targetOptions(cap);
+  // Whatever a save or an import held, boiled down to a target this bonus can
+  // actually take. Numbers are the old shape, from before targets were strings.
+  function cleanTarget(value, max) {
+    var allowed = Catalog.targetOptions(max);
     if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
-    if (typeof value === "string") {
-      if (value.trim() === "") return "any";
-      value = Number(value);
-    }
-    if (typeof value !== "number" || !isFinite(value)) return "any";
-    var guess;
-    if (value < 0) guess = "no";
-    else if (value === 0) guess = "any";
-    else if (value >= 2) guess = "=2";
-    else guess = cap < 2 ? "=1" : ">=1";
+    var n = typeof value === "string" ? Number(value) : value;
+    if (typeof n !== "number" || !isFinite(n)) return "any";
+    var guess = n < 0 ? "no"
+      : n === 0 ? "any"
+      : n >= 2 ? "=2"
+      : max < 2 ? "=1"
+      : ">=1";
     return allowed.indexOf(guess) >= 0 ? guess : "any";
   }
 
@@ -41,12 +38,12 @@ var Store = (function () {
     (rows || []).forEach(function (aug) {
       // Saves and exports made before the rename store the list under "effects".
       var held = aug.bonuses || aug.effects || [];
-      var fx = held.map(function (name) {
+      var bonuses = held.map(function (name) {
         return Catalog.CAPS[name] !== undefined ? name : "";
-      }).slice(0, 3);
-      while (fx.length < 3) fx.push("");
+      }).slice(0, SLOTS);
+      while (bonuses.length < SLOTS) bonuses.push("");
       out.push({
-        bonuses: fx,
+        bonuses: bonuses,
         note: aug.note || "",
         excluded: !!aug.excluded
       });
@@ -66,27 +63,28 @@ var Store = (function () {
       var targets = item.targets && typeof item.targets === "object" ? item.targets : {};
       var shot = {
         name: name,
-        pick: parseInt2(item.pick, 1, 1, 5),
+        pick: cleanInt(item.pick, 1, 1, 5),
         allowInclude: cleanAllow(item.allowInclude),
         allowExclude: cleanAllow(item.allowExclude),
         allowOverflow: cleanAllow(item.allowOverflow),
         targets: {}
       };
-      BONUSES.forEach(function (row) {
-        shot.targets[row[0]] = cleanTarget(targets[row[0]], row[1]);
+      BONUSES.forEach(function (bonus) {
+        shot.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
       });
       out.push(shot);
     });
     return out;
   }
 
+  // The settings a fresh start and the Reset button both land on.
   function defaults() {
     return {
       pick: 3,
       autoCalc: true,
       ignoreExcludes: false,
       allowInclude: 1,
-      allowExclude: 1,
+      allowExclude: 0,
       allowOverflow: 0
     };
   }
@@ -110,7 +108,7 @@ var Store = (function () {
     var fallback = defaults();
     var loaded = {
       tab: ui.tab === "calculator" || ui.tab === "augments" ? ui.tab : "augments",
-      pick: parseInt2(ui.pick, fallback.pick, 1, 5),
+      pick: cleanInt(ui.pick, fallback.pick, 1, 5),
       autoCalc: ui.autoCalc === undefined ? fallback.autoCalc : !!ui.autoCalc,
       ignoreExcludes: !!ui.ignoreExcludes,
       allowInclude: ui.allowInclude === undefined ? fallback.allowInclude : cleanAllow(ui.allowInclude),
@@ -119,11 +117,13 @@ var Store = (function () {
       targets: {},
       presets: cleanPresets(ui.presets)
     };
-    BONUSES.forEach(function (row) {
-      loaded.targets[row[0]] = cleanTarget(targets[row[0]], row[1]);
+    BONUSES.forEach(function (bonus) {
+      loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
     });
-    var augments = Array.isArray(data.augments) ? cleanAugments(data.augments) : [];
-    return { ui: loaded, data: { augments: augments } };
+    return {
+      ui: loaded,
+      data: { augments: Array.isArray(data.augments) ? cleanAugments(data.augments) : [] }
+    };
   }
 
   function save() {
@@ -171,7 +171,7 @@ var Store = (function () {
     var tab = state.ui.tab;
     state = clean(raw);
     state.ui.tab = tab;
-    refresh(true, false);
+    refresh(true);
     return save();
   }
 
@@ -186,13 +186,12 @@ var Store = (function () {
         allowInclude: ui.allowInclude,
         allowExclude: ui.allowExclude,
         allowOverflow: ui.allowOverflow,
-        targets: BONUSES.map(function (row) {
+        targets: BONUSES.map(function (bonus) {
           return {
-            name: row[0],
-            color: row[2],
-            cap: row[1],
-            target: ui.targets[row[0]],
-            options: Catalog.targetOptions(row[1])
+            name: bonus.name,
+            color: bonus.color,
+            max: bonus.max,
+            target: ui.targets[bonus.name]
           };
         }),
         presets: ui.presets.map(function (item) { return item.name; })
@@ -203,7 +202,9 @@ var Store = (function () {
     };
   }
 
-  function refresh(calc, stale) {
+  // Recompute unless the user turned auto-calculate off, in which case the old
+  // results are only marked out of date until the Calculate button is pressed.
+  function refresh(calc) {
     if (calc || state.ui.autoCalc || cache.results === null) {
       cache.results = Search.search({
         pick: state.ui.pick,
@@ -215,97 +216,130 @@ var Store = (function () {
         augments: state.data.augments
       });
       cache.stale = false;
-    } else if (stale) {
+    } else {
       cache.stale = true;
     }
   }
 
+  function resetTargets(ui) {
+    var fallback = defaults();
+    ui.pick = fallback.pick;
+    ui.allowInclude = fallback.allowInclude;
+    ui.allowExclude = fallback.allowExclude;
+    ui.allowOverflow = fallback.allowOverflow;
+    BONUSES.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
+  }
+
+  // Allowance kinds the UI can move, by the name the op carries.
+  var ALLOWANCES = { include: "allowInclude", exclude: "allowExclude", overflow: "allowOverflow" };
+
   function apply(op) {
     var ui = state.ui;
     var data = state.data;
-    var kind = op.op;
     var calc = false;
     var stale = false;
 
-    if (kind === "pick") {
-      ui.pick = parseInt2(op.pick, ui.pick, 1, 5);
-      stale = true;
-    } else if (kind === "auto") {
-      ui.autoCalc = !!op.value;
-      calc = ui.autoCalc;
-    } else if (kind === "ignore") {
-      ui.ignoreExcludes = !!op.value;
-      stale = true;
-    } else if (kind === "calc") {
-      calc = true;
-    } else if (kind === "tab") {
-      if (op.tab === "calculator" || op.tab === "augments") ui.tab = op.tab;
-    } else if (kind === "allow") {
-      var field = op.kind === "exclude" ? "allowExclude"
-        : op.kind === "overflow" ? "allowOverflow" : "allowInclude";
-      ui[field] = cleanAllow(op.value);
-      stale = true;
-    } else if (kind === "clear") {
-      ui.pick = 3;
-      ui.allowInclude = 1;
-      ui.allowExclude = 0;
-      ui.allowOverflow = 0;
-      BONUSES.forEach(function (row) { ui.targets[row[0]] = "any"; });
-      stale = true;
-    } else if (kind === "preset") {
-      preset(op, ui);
-      if (op.action === "load") stale = true;
-    } else if (kind === "target") {
-      if (Catalog.CAPS[op.name] !== undefined) {
-        ui.targets[op.name] = cleanTarget(op.target, Catalog.CAPS[op.name]);
+    switch (op.op) {
+      case "pick":
+        ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
         stale = true;
-      }
-    } else if (kind === "aug") {
-      var aug = data.augments[Number(op.i)];
-      if (!aug) return;
-      if (op.field === "excluded") {
-        aug.excluded = !!op.value;
+        break;
+      case "auto":
+        ui.autoCalc = !!op.value;
+        calc = ui.autoCalc;
+        break;
+      case "ignore":
+        ui.ignoreExcludes = !!op.value;
         stale = true;
-      } else if (op.field === "note") {
-        aug.note = String(op.value || "").trim();
-      } else if (op.field === "bonus") {
-        var slot = Number(op.slot);
-        if (!(slot >= 0 && slot < 3)) return;
-        aug.bonuses[slot] = Catalog.CAPS[op.value] !== undefined ? op.value : "";
+        break;
+      case "calc":
+        calc = true;
+        break;
+      case "tab":
+        if (op.tab === "calculator" || op.tab === "augments") ui.tab = op.tab;
+        break;
+      case "allow":
+        if (ALLOWANCES[op.kind]) {
+          ui[ALLOWANCES[op.kind]] = cleanAllow(op.value);
+          stale = true;
+        }
+        break;
+      case "clear":
+        resetTargets(ui);
         stale = true;
-      }
-    } else if (kind === "add") {
-      data.augments.push({ bonuses: ["", "", ""], note: "", excluded: false });
-      stale = true;
-    } else if (kind === "del") {
-      var at = Number(op.i);
-      if (!(at >= 0 && at < data.augments.length)) return;
-      data.augments.splice(at, 1);
-      stale = true;
-    } else if (kind === "move") {
-      var from = Number(op.from);
-      var to = Number(op.to);
-      var list = data.augments;
-      if (!(from >= 0 && from < list.length && to >= 0 && to < list.length)) return;
-      if (from !== to) {
-        var item = list.splice(from, 1)[0];
-        if (from < to) to -= 1;
-        list.splice(to, 0, item);
+        break;
+      case "preset":
+        preset(op, ui);
+        if (op.action === "load") stale = true;
+        break;
+      case "target":
+        if (Catalog.CAPS[op.name] !== undefined) {
+          ui.targets[op.name] = cleanTarget(op.target, Catalog.CAPS[op.name]);
+          stale = true;
+        }
+        break;
+      case "aug":
+        stale = augment(op, data);
+        break;
+      case "add":
+        data.augments.push({ bonuses: ["", "", ""], note: "", excluded: false });
         stale = true;
-      }
+        break;
+      case "del":
+        if (op.i >= 0 && op.i < data.augments.length) {
+          data.augments.splice(op.i, 1);
+          stale = true;
+        }
+        break;
+      case "move":
+        stale = move(op.from, op.to, data.augments);
+        break;
     }
 
-    if (calc || stale) refresh(calc, stale);
+    if (calc || stale) refresh(calc);
     return save();
+  }
+
+  // Returns whether the change can affect a search. A note cannot, so typing one
+  // does not throw away the results that are already on screen.
+  function augment(op, data) {
+    var aug = data.augments[Number(op.i)];
+    if (!aug) return false;
+    if (op.field === "excluded") {
+      aug.excluded = !!op.value;
+      return true;
+    }
+    if (op.field === "note") {
+      aug.note = String(op.value || "").trim();
+      return false;
+    }
+    if (op.field === "bonus") {
+      var slot = Number(op.slot);
+      if (!(slot >= 0 && slot < SLOTS)) return false;
+      aug.bonuses[slot] = Catalog.CAPS[op.value] !== undefined ? op.value : "";
+      return true;
+    }
+    return false;
+  }
+
+  function move(from, to, list) {
+    if (!(from >= 0 && from < list.length && to >= 0 && to < list.length)) return false;
+    if (from === to) return false;
+    var item = list.splice(from, 1)[0];
+    if (from < to) to -= 1;
+    list.splice(to, 0, item);
+    return true;
+  }
+
+  function find(list, name) {
+    return list.filter(function (item) { return item.name === name; })[0];
   }
 
   function preset(op, ui) {
     var name = String(op.name || "").trim();
-    var action = op.action;
     if (!name) return;
-    var i;
-    if (action === "save") {
-      if ("pick" in op) ui.pick = parseInt2(op.pick, ui.pick, 1, 5);
+    if (op.action === "save") {
+      if ("pick" in op) ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
       if ("allowInclude" in op) ui.allowInclude = cleanAllow(op.allowInclude);
       if ("allowExclude" in op) ui.allowExclude = cleanAllow(op.allowExclude);
       if ("allowOverflow" in op) ui.allowOverflow = cleanAllow(op.allowOverflow);
@@ -317,37 +351,36 @@ var Store = (function () {
         allowOverflow: ui.allowOverflow,
         targets: JSON.parse(JSON.stringify(ui.targets))
       };
-      for (i = 0; i < ui.presets.length; i++) {
-        if (ui.presets[i].name === name) {
-          ui.presets[i] = shot;
-          return;
-        }
+      var existing = find(ui.presets, name);
+      if (existing) {
+        existing.pick = shot.pick;
+        existing.allowInclude = shot.allowInclude;
+        existing.allowExclude = shot.allowExclude;
+        existing.allowOverflow = shot.allowOverflow;
+        existing.targets = shot.targets;
+      } else {
+        ui.presets.push(shot);
       }
-      ui.presets.push(shot);
-    } else if (action === "load") {
-      var hit = ui.presets.filter(function (item) { return item.name === name; })[0];
+    } else if (op.action === "load") {
+      var hit = find(ui.presets, name);
       if (!hit) return;
       ui.pick = hit.pick;
       ui.allowInclude = hit.allowInclude;
       ui.allowExclude = hit.allowExclude;
       ui.allowOverflow = hit.allowOverflow;
       ui.targets = JSON.parse(JSON.stringify(hit.targets));
-    } else if (action === "rename") {
+    } else if (op.action === "rename") {
       var to = String(op.to || "").trim();
-      if (!to || ui.presets.some(function (item) { return item.name === to; })) return;
-      for (i = 0; i < ui.presets.length; i++) {
-        if (ui.presets[i].name === name) {
-          ui.presets[i].name = to;
-          return;
-        }
-      }
-    } else if (action === "del") {
+      if (!to || find(ui.presets, to)) return;
+      var target = find(ui.presets, name);
+      if (target) target.name = to;
+    } else if (op.action === "del") {
       ui.presets = ui.presets.filter(function (item) { return item.name !== name; });
     }
   }
 
   state = read();
-  refresh(false, false);
+  refresh(false);
 
   return {
     view: view,

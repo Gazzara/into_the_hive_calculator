@@ -6,26 +6,30 @@ let toastTimer;
 const $ = (id) => document.getElementById(id);
 const TABS = ["augments", "calculator"];
 
+// One bonus name in its own color, e.g. "Damage" or "Damage ×2".
+function bonusName(parent, bonus) {
+  const known = view.ui.targets.find((row) => row.name === bonus.name);
+  const span = document.createElement("span");
+  span.className = "fx-" + (known ? known.color : "");
+  span.textContent = bonus.name + (bonus.n > 1 ? " \u00d7" + bonus.n : "");
+  parent.append(span);
+}
+
 function items(parent, list) {
-  list.forEach((item, i) => {
+  list.forEach((bonus, i) => {
     if (i) parent.append(document.createTextNode(", "));
-    const span = document.createElement("span");
-    const known = view.ui.targets.find((e) => e.name === item.name);
-    span.className = "fx-" + (known ? known.color : "");
-    span.textContent = item.name;
-    parent.append(span);
-    if (item.suffix) parent.append(document.createTextNode(item.suffix));
+    bonusName(parent, bonus);
   });
 }
 
 function signs(parent, list, sign, kind) {
-  for (const item of list) {
+  for (const bonus of list) {
     const line = document.createElement("div");
     const mark = document.createElement("b");
     mark.className = kind;
     mark.textContent = sign;
     line.append(mark, document.createTextNode(" "));
-    items(line, [{ name: item.name, suffix: item.n > 1 ? " \u00d7" + item.n : "" }]);
+    bonusName(line, bonus);
     parent.append(line);
   }
 }
@@ -49,24 +53,44 @@ function icon(name) {
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   const paths = {
-    left: ["M10.5 3 5.5 8l5 5"],
-    right: ["M5.5 3l5 5-5 5"],
     minus: ["M4 8h8"],
     plus: ["M8 4v8M4 8h8"],
-    ge: ["M5.2 3.2L9.8 6.7L5.2 10.2", "M4.6 12.8h6.8"],
-    eq: ["M4.6 5.9h6.8", "M4.6 10.1h6.8"],
-    le: ["M10.8 3.2L6.2 6.7L10.8 10.2", "M4.6 12.8h6.8"],
-    grip: ["M6 4.5h.01M10 4.5h.01M6 8h.01M10 8h.01M6 11.5h.01M10 11.5h.01"]
+    clear: ["M8 1a7 7 0 0 1 0 14a7 7 0 0 1 0-14", "M5 5l6 6M11 5l-6 6"],
+    grip: ["M6 4.5h.01M10 4.5h.01M6 8h.01M10 8h.01M6 11.5h.01M10 11.5h.01"],
+    spanner: ["M10.9 2.2a3.4 3.4 0 0 0-4.2 4.2l-4.4 4.4a1.2 1.2 0 0 0 0 1.7l1.2 1.2a1.2 1.2 0 0 0 1.7 0l4.4-4.4a3.4 3.4 0 0 0 4.2-4.2l-2 2-1.7-.4-.4-1.7z"]
   }[name] || [];
   for (const d of paths) {
     const path = document.createElementNS(ns, "path");
     path.setAttribute("d", d);
     svg.append(path);
   }
-  if (name === "grip") {
-    svg.setAttribute("stroke-width", "2.2");
-  }
+  if (name === "grip") svg.setAttribute("stroke-width", "2.2");
+  if (name === "clear") svg.setAttribute("stroke-width", "1");
+  if (name === "spanner") svg.setAttribute("stroke-width", "1.4");
   return svg;
+}
+
+// A text box with its clear button, e.g. the note on an augment row.
+function clearField(input, label) {
+  const wrap = document.createElement("span");
+  wrap.className = "field";
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "clear";
+  clear.setAttribute("aria-label", label);
+  wrap.append(input, clear);
+  clearOn(clear, input);
+  return wrap;
+}
+
+// Give a clear button its icon and have it empty the box it sits in.
+function clearOn(button, input) {
+  button.append(icon("clear"));
+  button.addEventListener("click", () => {
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  });
 }
 
 function notify(text, isError) {
@@ -99,7 +123,6 @@ function act(op, part) {
   const saved = Store.apply(op);
   view = Store.view();
   if (part === "all") paint();
-  else if (part === "levels") paintLevels();
   else if (part !== "none") {
     paintResults();
     paintAugmentStats();
@@ -116,8 +139,7 @@ function sortValue(td) {
   const text = (td.textContent || "").trim();
   if (!text) return null;
   if (/^\d+(\s*,\s*\d+)+$/.test(text)) {
-    const nums = text.split(",").map((part) => Number(part.trim()));
-    return { seq: nums };
+    return { seq: text.split(",").map((part) => Number(part.trim())) };
   }
   if (/^[\d()+\s]+$/.test(text)) {
     const nums = [];
@@ -136,10 +158,7 @@ function compareValues(a, b) {
   if (a === null) return 1;
   if (b === null) return -1;
   const an = "num" in a, bn = "num" in b;
-  if (an && bn) {
-    if (a.num !== b.num) return a.num - b.num;
-    return 0;
-  }
+  if (an && bn) return a.num - b.num;
   if (an) return -1;
   if (bn) return 1;
   if ("seq" in a && "seq" in b) {

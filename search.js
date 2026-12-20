@@ -7,6 +7,7 @@ var Search = (function () {
   var BONUSES = Catalog.BONUSES;
   var ORDER = Catalog.ORDER;
   var SPAN = BONUSES.length;
+  var OPEN = Infinity; // an allowance that never runs out, used by the closest-fit pass
 
   // Keys are nested arrays, so compare them element by element, shortest last.
   function compare(a, b) {
@@ -44,7 +45,7 @@ var Search = (function () {
   function plan(targets) {
     var rows = [];
     for (var i = 0; i < BONUSES.length; i++) {
-      rows.push(parseTarget(targets[BONUSES[i][0]], BONUSES[i][1]));
+      rows.push(parseTarget(targets[BONUSES[i].name], BONUSES[i].max));
     }
     return rows;
   }
@@ -65,9 +66,8 @@ var Search = (function () {
     var rows = [];
     for (var i = 0; i < slots.length; i++) {
       var slot = slots[i];
-      var cap = slot[3];
       var row = [];
-      for (var have = 0; have <= cap; have++) {
+      for (var have = 0; have <= slot[3]; have++) {
         var before = split(slot, have);
         var after = split(slot, have + 1);
         row.push([after[0] - before[0], after[1] - before[1], after[2] - before[2]]);
@@ -75,19 +75,6 @@ var Search = (function () {
       rows.push(row);
     }
     return rows;
-  }
-
-  function countsOf(combo, data) {
-    var counts = [];
-    for (var i = 0; i < SPAN; i++) counts.push(0);
-    for (var k = 0; k < combo.length; k++) {
-      var bonuses = data[combo[k]].bonuses;
-      for (var e = 0; e < bonuses.length; e++) {
-        var at = ORDER[bonuses[e]];
-        if (at !== undefined) counts[at] += 1;
-      }
-    }
-    return counts;
   }
 
   function tally(counts, slots) {
@@ -117,13 +104,20 @@ var Search = (function () {
 
   // Everything the page needs to draw one result row.
   function describe(combo, slots, data) {
-    var counts = countsOf(combo, data);
+    var counts = new Array(SPAN).fill(0);
+    for (var k = 0; k < combo.length; k++) {
+      var held = data[combo[k]].bonuses;
+      for (var e = 0; e < held.length; e++) {
+        var at = ORDER[held[e]];
+        if (at !== undefined) counts[at] += 1;
+      }
+    }
     var plus = [];
     var minus = [];
     var rest = [];
     var wanted = [];
     for (var index = 0; index < slots.length; index++) {
-      var name = BONUSES[index][0];
+      var name = BONUSES[index].name;
       var have = counts[index];
       var gap = split(slots[index], have);
       if (gap[0]) minus.push({ name: name, n: gap[0] });
@@ -132,9 +126,8 @@ var Search = (function () {
       // Only the copies that answer a floor belong on the small bottom row. An
       // "Any" or "≤" target has no floor, so all of its copies go on the top row.
       var met = Math.min(have, slots[index][0]);
-      if (met) wanted.push({ name: name, suffix: met === 1 ? "" : " \u00d7" + met });
-      var spare = have - met;
-      if (spare) rest.push({ name: name, suffix: spare === 1 ? "" : " \u00d7" + spare });
+      if (met) wanted.push({ name: name, n: met });
+      if (have - met) rest.push({ name: name, n: have - met });
     }
     var pieces = [];
     for (var c = 0; c < combo.length; c++) {
@@ -144,10 +137,14 @@ var Search = (function () {
         bonuses: knownOf(data[combo[c]])
       });
     }
-    var order = pieces.map(function (piece) {
-      return { n: piece.n, excluded: piece.excluded };
-    });
-    return { order: order, plus: plus, minus: minus, rest: rest, wanted: wanted, pieces: pieces };
+    return {
+      order: pieces.map(function (piece) { return { n: piece.n, excluded: piece.excluded }; }),
+      plus: plus,
+      minus: minus,
+      rest: rest,
+      wanted: wanted,
+      pieces: pieces
+    };
   }
 
   // Augments that may take part, each reduced to the bonus slots it fills.
@@ -155,7 +152,7 @@ var Search = (function () {
   // Bonuses are kept as a sorted list with repeats, so an augment that lists the
   // same bonus twice still counts twice.
   function pool(augments, ignoreExcludes) {
-    var rows = [];
+    var picks = [];
     var excluded = 0;
     for (var i = 0; i < augments.length; i++) {
       var aug = augments[i];
@@ -170,9 +167,9 @@ var Search = (function () {
         if (!ignoreExcludes) continue;
       }
       if (!held.length) continue;
-      rows.push([i, held, !!aug.excluded]);
+      picks.push({ index: i, bonuses: held, excluded: !!aug.excluded });
     }
-    return { picks: rows, excluded: excluded };
+    return { picks: picks, excluded: excluded };
   }
 
   // The most copies of each bonus that `pick` augments could supply between them.
@@ -182,13 +179,11 @@ var Search = (function () {
     for (var i = 0; i < SPAN; i++) per.push([]);
     for (var k = 0; k < picks.length; k++) {
       var seen = {};
-      var held = picks[k][1];
+      var held = picks[k].bonuses;
       for (var h = 0; h < held.length; h++) {
         seen[held[h]] = (seen[held[h]] || 0) + 1;
       }
-      for (var index in seen) {
-        per[index].push(seen[index]);
-      }
+      for (var index in seen) per[index].push(seen[index]);
     }
     var rows = [];
     for (var s = 0; s < slots.length; s++) {
@@ -197,7 +192,7 @@ var Search = (function () {
       var sizes = per[s].slice().sort(function (a, b) { return b - a; });
       var best = 0;
       for (var n = 0; n < Math.min(pick, sizes.length); n++) best += sizes[n];
-      if (need > best) rows.push({ name: BONUSES[s][0], need: need, most: best });
+      if (need > best) rows.push({ name: BONUSES[s].name, need: need, most: best });
     }
     return rows;
   }
@@ -219,6 +214,89 @@ var Search = (function () {
     if (this.rows.length > LIMIT) this.rows.length = LIMIT;
   };
 
+  // Every way to take `pick` augments, depth first. Branches that already spend
+  // more than an allowance are dropped, so the walk stays cheap on big pools.
+  // Allowances of OPEN turn the pruning off, which is what the closest-fit pass
+  // wants: it has to see the sets that miss before it can rank them.
+  function eachSet(setup, onLeaf) {
+    var pick = setup.pick;
+    var picks = setup.picks;
+    var slots = setup.slots;
+    var shift = setup.shift;
+    var stop = setup.stop;
+    var counts = setup.counts;
+    var combo = [];
+    var size = picks.length;
+    var allowIn = setup.allowInclude;
+    var allowEx = setup.allowExclude;
+    var allowOver = setup.allowOverflow;
+
+    function walk(start, depth, missing, unwanted, overflow, skips, rest, wanted) {
+      var room = pick - depth;
+      if (room === 0) {
+        onLeaf(tally(counts, slots), skips, rest, wanted, combo);
+        return;
+      }
+      room -= 1;
+      for (var k = start; k < size - room; k++) {
+        var row = picks[k];
+        var held = row.bonuses;
+        var gain = 0, extra = 0, over = 0;
+        var first = wanted;
+        var idle = rest;
+        for (var e = 0; e < held.length; e++) {
+          var index = held[e];
+          if (counts[index] === 0) {
+            if (slots[index][0] === 0 && slots[index][3] > 0) idle += 1;
+            else first += 1;
+          }
+          var step = shift[index][Math.min(counts[index], stop[index])];
+          gain -= step[0];
+          extra += step[1];
+          over += step[2];
+          counts[index] += 1;
+        }
+        var miss = missing - gain;
+        var bad = unwanted + extra;
+        var waste = overflow + over;
+        // Each augment still to come can answer at most one copy per bonus slot it fills.
+        if (bad <= allowEx && waste <= allowOver && miss - 3 * room <= allowIn) {
+          combo.push(row.index);
+          walk(k + 1, depth + 1, miss, bad, waste, skips + (row.excluded ? 1 : 0), idle, first);
+          combo.pop();
+        }
+        for (var back = 0; back < held.length; back++) counts[held[back]] -= 1;
+      }
+    }
+
+    walk(0, 0, setup.needTotal, 0, 0, 0, 0, 0);
+  }
+
+  // One candidate set, in the order every ranking key reads it.
+  function entryOf(t, skips, rest, wanted, combo) {
+    return [t[0], t[1], t[2], t[3], skips, rest, wanted, combo];
+  }
+
+  function fitKey(entry) {
+    return [entry[0], entry[1], entry[2], entry[3], entry[4], entry[5], -entry[6], entry[7]];
+  }
+
+  function gapKey(entry, allowIn, allowEx, allowOver) {
+    return [
+      Math.max(0, entry[0] - allowIn),
+      Math.max(0, entry[1] - allowEx),
+      Math.max(0, entry[2] - allowOver),
+      entry[0],
+      entry[1],
+      entry[2],
+      entry[3],
+      entry[4],
+      entry[5],
+      -entry[6],
+      entry[7]
+    ];
+  }
+
   function search(opts) {
     var pick = opts.pick;
     var allowIn = opts.allowInclude;
@@ -236,68 +314,35 @@ var Search = (function () {
       usedExcluded: !!opts.ignoreExcludes,
       impossible: ceiling(picks, slots, pick)
     };
+    var none = { ...head, met: false, short: false, gap: null, total: 0, rows: [] };
 
-    if (picks.length < pick) {
-      return { ...head, met: false, short: true, gap: null, total: 0, rows: [] };
-    }
+    if (picks.length < pick) return { ...none, short: true };
 
-    var shift = shifts(slots);
-    var stop = slots.map(function (slot) { return slot[3]; });
     var needTotal = 0;
     for (var i = 0; i < slots.length; i++) if (slots[i][0]) needTotal += slots[i][0];
-    var counts = [];
-    for (var c = 0; c < SPAN; c++) counts.push(0);
-    var size = picks.length;
-    var combo = [];
 
+    var setup = {
+      pick: pick,
+      picks: picks,
+      slots: slots,
+      shift: shifts(slots),
+      stop: slots.map(function (slot) { return slot[3]; }),
+      counts: new Array(SPAN).fill(0),
+      needTotal: needTotal,
+      allowInclude: allowIn,
+      allowExclude: allowEx,
+      allowOverflow: allowOver
+    };
+
+    // First pass: sets that fit every allowance. The walk prunes on the way down,
+    // so a leaf here has already been proved to fit.
     var met = new Best();
     var total = 0;
-
-    function walk(start, depth, missing, unwanted, overflow, skips, rest, wanted) {
-      var room = pick - depth;
-      if (room === 0) {
-        var t = tally(counts, slots);
-        if (t[0] > allowIn || t[1] > allowEx || t[2] > allowOver) return;
-        total += 1;
-        var entry = [t[0], t[1], t[2], t[3], skips, rest, wanted, combo.slice()];
-        var fitKey = [entry[0], entry[1], entry[2], entry[3], entry[4], entry[5], -entry[6], entry[7]];
-        met.offer(fitKey, entry);
-        return;
-      }
-      room -= 1;
-      for (var k = start; k < size - room; k++) {
-        var pickRow = picks[k];
-        var held = pickRow[1];
-        var isOut = pickRow[2];
-        var gain = 0, extra = 0, over = 0;
-        var first = wanted;
-        var idle = rest;
-        for (var e = 0; e < held.length; e++) {
-          var index = held[e];
-          var have = counts[index];
-          if (have === 0) {
-            if (slots[index][0] === 0 && slots[index][3] > 0) idle += 1;
-            else first += 1;
-          }
-          var step = shift[index][Math.min(have, stop[index])];
-          gain -= step[0];
-          extra += step[1];
-          over += step[2];
-          counts[index] += 1;
-        }
-        var miss = missing - gain;
-        var bad = unwanted + extra;
-        var waste = overflow + over;
-        if (bad <= allowEx && waste <= allowOver && miss - 3 * room <= allowIn) {
-          combo.push(pickRow[0]);
-          walk(k + 1, depth + 1, miss, bad, waste, skips + (isOut ? 1 : 0), idle, first);
-          combo.pop();
-        }
-        for (var e2 = 0; e2 < held.length; e2++) counts[held[e2]] -= 1;
-      }
-    }
-
-    walk(0, 0, needTotal, 0, 0, 0, 0, 0);
+    eachSet(setup, function (t, skips, rest, wanted, combo) {
+      total += 1;
+      var entry = entryOf(t, skips, rest, wanted, combo.slice());
+      met.offer(fitKey(entry), entry);
+    });
     met.trim();
 
     if (total) {
@@ -311,74 +356,23 @@ var Search = (function () {
       };
     }
 
-    if (!allowIn && !allowEx && !allowOver) {
-      return { ...head, met: false, short: false, gap: null, total: 0, rows: [] };
-    }
+    if (!allowIn && !allowEx && !allowOver) return none;
 
-    function gapKey(entry) {
-      return [
-        Math.max(0, entry[0] - allowIn),
-        Math.max(0, entry[1] - allowEx),
-        Math.max(0, entry[2] - allowOver),
-        entry[0],
-        entry[1],
-        entry[2],
-        entry[3],
-        entry[4],
-        entry[5],
-        -entry[6],
-        entry[7]
-      ];
-    }
-
+    // Nothing fits, so look at everything and rank by how far short each set falls.
     var near = new Best();
-
-    function walkNear(start, depth, missing, unwanted, overflow, skips, rest, wanted) {
-      var room = pick - depth;
-      if (room === 0) {
-        var t = tally(counts, slots);
-        var entry = [t[0], t[1], t[2], t[3], skips, rest, wanted, combo.slice()];
-        near.offer(gapKey(entry), entry);
-        return;
-      }
-      room -= 1;
-      for (var k = start; k < size - room; k++) {
-        var pickRow = picks[k];
-        var held = pickRow[1];
-        var isOut = pickRow[2];
-        var gain = 0, extra = 0, over = 0;
-        var first = wanted;
-        var idle = rest;
-        for (var e = 0; e < held.length; e++) {
-          var index = held[e];
-          var have = counts[index];
-          if (have === 0) {
-            if (slots[index][0] === 0 && slots[index][3] > 0) idle += 1;
-            else first += 1;
-          }
-          var step = shift[index][Math.min(have, stop[index])];
-          gain -= step[0];
-          extra += step[1];
-          over += step[2];
-          counts[index] += 1;
-        }
-        var miss = missing - gain;
-        var bad = unwanted + extra;
-        var waste = overflow + over;
-        combo.push(pickRow[0]);
-        walkNear(k + 1, depth + 1, miss, bad, waste, skips + (isOut ? 1 : 0), idle, first);
-        combo.pop();
-        for (var e2 = 0; e2 < held.length; e2++) counts[held[e2]] -= 1;
-      }
-    }
-
-    walkNear(0, 0, needTotal, 0, 0, 0, 0, 0);
+    setup.allowInclude = OPEN;
+    setup.allowExclude = OPEN;
+    setup.allowOverflow = OPEN;
+    setup.counts = new Array(SPAN).fill(0);
+    eachSet(setup, function (t, skips, rest, wanted, combo) {
+      var entry = entryOf(t, skips, rest, wanted, combo.slice());
+      near.offer(gapKey(entry, allowIn, allowEx, allowOver), entry);
+    });
     near.trim();
 
-    if (!near.rows.length) {
-      return { ...head, met: false, short: false, gap: null, total: 0, rows: [] };
-    }
+    if (!near.rows.length) return none;
 
+    // Keep only the sets that share the best shortfall, then rank those by fit.
     var bestKey = near.rows[0][0];
     near.rows = near.rows.filter(function (row) {
       for (var i = 0; i < 6; i++) {
