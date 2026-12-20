@@ -5,8 +5,9 @@ var Store = (function () {
   var FORMAT = "into-the-hive-config";
   var BONUSES = Catalog.BONUSES;
   var SLOTS = 3;   // bonus slots on one augment
+  var PAGE = 100;  // result rows per page
   var state = null;
-  var cache = { results: null, stale: false };
+  var cache = { results: null, stale: false, page: 0 };
 
   function cleanInt(value, fallback, lo, hi) {
     var number = Number(value);
@@ -177,6 +178,7 @@ var Store = (function () {
 
   function view() {
     var ui = state.ui;
+    var found = cache.results;
     return {
       ui: {
         tab: ui.tab,
@@ -198,12 +200,23 @@ var Store = (function () {
       },
       data: { augments: state.data.augments },
       stale: cache.stale,
-      results: cache.results
+      results: found,
+      // The page of results on screen. Only this slice is turned into rows, so
+      // the table never grows past a page no matter how many sets matched.
+      page: pageOf(found),
+      pageSize: PAGE
     };
+  }
+
+  function pageOf(found) {
+    var pages = Math.max(1, Math.ceil(found.rows.length / PAGE));
+    return Math.min(pages - 1, Math.max(0, cache.page));
   }
 
   // Recompute unless the user turned auto-calculate off, in which case the old
   // results are only marked out of date until the Calculate button is pressed.
+  // Fresh results always start on the first page, since the old page number
+  // would point into a list that no longer exists.
   function refresh(calc) {
     if (calc || state.ui.autoCalc || cache.results === null) {
       cache.results = Search.search({
@@ -216,6 +229,7 @@ var Store = (function () {
         augments: state.data.augments
       });
       cache.stale = false;
+      cache.page = 0;
     } else {
       cache.stale = true;
     }
@@ -254,6 +268,9 @@ var Store = (function () {
         break;
       case "calc":
         calc = true;
+        break;
+      case "page":
+        cache.page = cleanInt(op.page, 0, 0, Infinity);
         break;
       case "tab":
         if (op.tab === "calculator" || op.tab === "augments") ui.tab = op.tab;

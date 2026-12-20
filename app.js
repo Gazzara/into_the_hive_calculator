@@ -41,7 +41,10 @@ function wireShell() {
     if (!current || current.index !== index) sortState[table.id] = { index, dir: 1 };
     else if (current.dir === 1) sortState[table.id] = { index, dir: -1 };
     else delete sortState[table.id];
-    applySort(table);
+    // The results table sorts its data and re-slices the page, so it has to be
+    // redrawn rather than reordered in place.
+    if (IN_PLACE_SORTS.includes(table.id)) applySort(table);
+    else paintResults();
   });
 
   document.addEventListener("wheel", (event) => {

@@ -5,6 +5,8 @@ function paintResults() {
   $("calc").classList.toggle("stale", view.stale);
   const found = view.results;
   const count = found.rows.length;
+  const pages = Math.max(1, Math.ceil(count / view.pageSize));
+  const page = view.page;
   let title = "Results";
   if (found.short) {
     title = "Not Enough Augments";
@@ -18,7 +20,7 @@ function paintResults() {
     title = "Impossible Targets";
   } else if (found.met) {
     const total = found.total != null ? found.total : count;
-    title = "Meets Targets (" + total + (total > count ? ", showing " + count : "") + ")";
+    title = "Meets Targets (" + total + (total > count ? ", showing best " + count : "") + ")";
   } else if (count) {
     const gap = found.gap;
     const bits = [];
@@ -29,9 +31,13 @@ function paintResults() {
   } else title = "No Match";
   if (view.stale) title += " \u00b7 Out of Date";
   $("resultTitle").textContent = title;
+
+  // Build a row for every match, sort the whole set, then keep the page. Sorting
+  // after slicing would only reorder the visible page, so a sort would not hold
+  // across page boundaries.
   const body = $("results");
   body.innerHTML = "";
-  for (const row of found.rows) {
+  const rows = found.rows.map((row) => {
     const tr = document.createElement("tr");
     const ids = document.createElement("td");
     ids.className = "ids";
@@ -58,9 +64,26 @@ function paintResults() {
       pieces.append(line);
     }
     tr.append(ids, disc, bonuses, pieces);
-    body.append(tr);
-  }
-  applySort($("resultsTable"));
+    return tr;
+  });
+  // The search already returns its ranking, so that order is the tie-break.
+  rows.forEach((row, i) => { row.dataset.orig = String(i); });
+  const start = page * view.pageSize;
+  const shown = sortRows($("resultsTable"), rows).slice(start, start + view.pageSize);
+  for (const row of shown) body.append(row);
+  paintSortMarks($("resultsTable"));
+  paintPager(page, pages);
+}
+
+// A pager under the table, shown only when the results need more than one page.
+function paintPager(page, pages) {
+  const single = pages < 2;
+  $("resultPager").hidden = single;
+  // Both buttons are set every time, including when the pager is hidden, so a
+  // leftover disabled state from an earlier result set cannot survive.
+  $("pagerPrev").disabled = single || page <= 0;
+  $("pagerNext").disabled = single || page >= pages - 1;
+  $("pagerLabel").textContent = single ? "" : "Page " + (page + 1) + " of " + pages;
 }
 
 // The steppers are plain buttons in the page; their − and + marks are drawn here
@@ -243,6 +266,15 @@ function wireCalculator() {
   $("autoCalc").addEventListener("change", () => act({ op: "auto", value: $("autoCalc").checked }, "results"));
   $("ignoreExcludes").addEventListener("change", () => act({ op: "ignore", value: $("ignoreExcludes").checked }, "results"));
   $("calc").addEventListener("click", () => act({ op: "calc" }, "results"));
+  $("pagerPrev").addEventListener("click", () => {
+    if (view.page <= 0) return;
+    act({ op: "page", page: view.page - 1 }, "results");
+  });
+  $("pagerNext").addEventListener("click", () => {
+    const pages = Math.max(1, Math.ceil(view.results.rows.length / view.pageSize));
+    if (view.page >= pages - 1) return;
+    act({ op: "page", page: view.page + 1 }, "results");
+  });
 
   $("savePreset").addEventListener("click", () => {
     const name = $("presetName").value.trim();

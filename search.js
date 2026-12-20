@@ -2,8 +2,7 @@
 var Search = (function () {
   "use strict";
 
-  var LIMIT = 400;   // rows handed to the page; the true number of matches is still reported
-  var BATCH = 4096;  // how many keys to gather before trimming back down to LIMIT
+  var LIMIT = 400;   // best matches kept in memory; more than a few pages of them
   var BONUSES = Catalog.BONUSES;
   var ORDER = Catalog.ORDER;
   var SPAN = BONUSES.length;
@@ -197,21 +196,60 @@ var Search = (function () {
     return rows;
   }
 
-  // The LIMIT best keys seen so far, trimmed in batches so the walk stays cheap.
-  function Best() {
+  // The LIMIT best keys seen so far, held in a heap whose root is the worst of
+  // them. That makes a candidate that cannot make the cut a single comparison,
+  // with no sort. Keys are unique because the set itself is their last field.
+  function Best(limit) {
+    this.limit = limit || LIMIT;
     this.rows = [];
   }
 
   Best.prototype.offer = function (key, entry) {
-    var last = this.rows[this.rows.length - 1];
-    if (this.rows.length >= LIMIT && compare(key, last[0]) >= 0) return;
-    this.rows.push([key, entry]);
-    if (this.rows.length >= BATCH || this.rows.length > LIMIT) this.trim();
+    var rows = this.rows;
+    if (rows.length < this.limit) {
+      rows.push([key, entry]);
+      this.rise(rows.length - 1);
+      return;
+    }
+    if (compare(key, rows[0][0]) >= 0) return;
+    rows[0] = [key, entry];
+    this.sink(0);
   };
 
+  // Move the row at i up until its parent is worse than it.
+  Best.prototype.rise = function (i) {
+    var rows = this.rows;
+    while (i > 0) {
+      var parent = (i - 1) >> 1;
+      if (compare(rows[parent][0], rows[i][0]) >= 0) break;
+      var tmp = rows[parent];
+      rows[parent] = rows[i];
+      rows[i] = tmp;
+      i = parent;
+    }
+  };
+
+  // Move the row at i down until both children are better than it.
+  Best.prototype.sink = function (i) {
+    var rows = this.rows;
+    var n = rows.length;
+    for (;;) {
+      var left = i * 2 + 1;
+      var right = left + 1;
+      var worst = i;
+      if (left < n && compare(rows[left][0], rows[worst][0]) > 0) worst = left;
+      if (right < n && compare(rows[right][0], rows[worst][0]) > 0) worst = right;
+      if (worst === i) break;
+      var tmp = rows[worst];
+      rows[worst] = rows[i];
+      rows[i] = tmp;
+      i = worst;
+    }
+  };
+
+  // Best first, which is the order the pages are served in.
   Best.prototype.trim = function () {
     this.rows.sort(function (a, b) { return compare(a[0], b[0]); });
-    if (this.rows.length > LIMIT) this.rows.length = LIMIT;
   };
 
   // Every way to take `pick` augments, depth first. Branches that already spend

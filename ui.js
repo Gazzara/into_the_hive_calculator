@@ -135,6 +135,11 @@ function act(op, part) {
 const SORTABLE = ["augmentStatsTable", "resultsTable"];
 const sortState = {};
 
+// Tables whose rows are all in the DOM at once. The results table is not one of
+// them: it renders a page at a time and sorts its full data set before slicing,
+// so sorting it by its DOM rows would only reorder the visible page.
+const IN_PLACE_SORTS = ["augmentStatsTable"];
+
 function sortValue(td) {
   const text = (td.textContent || "").trim();
   if (!text) return null;
@@ -173,36 +178,48 @@ function compareValues(a, b) {
   return a.str.localeCompare(b.str);
 }
 
-function applySort(table) {
-  if (!table || !table.tHead || !table.tBodies[0]) return;
+// Mark a table's headers with the sort arrow for the active column.
+function paintSortMarks(table) {
+  if (!table || !table.tHead) return;
   const state = sortState[table.id];
-  const heads = [...table.tHead.rows[0].cells];
-  heads.forEach((th, i) => {
+  [...table.tHead.rows[0].cells].forEach((th, i) => {
     th.classList.add("sortable");
     if (state && state.index === i) th.dataset.dir = String(state.dir);
     else delete th.dataset.dir;
   });
+}
+
+// Sort a list of rows by the table's active column, leaving the input alone.
+// Rows fall back to the order they were given in whenever the column ties, so
+// the ranking the search produced survives as the tie-break.
+function sortRows(table, rows) {
+  const state = sortState[table.id];
+  const original = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);
+  if (!state) return rows.slice().sort(original);
+  return rows.slice().sort((a, b) => {
+    const av = sortValue(a.cells[state.index]);
+    const bv = sortValue(b.cells[state.index]);
+    if (av === null && bv === null) return original(a, b);
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    const cmp = compareValues(av, bv);
+    return cmp ? cmp * state.dir : original(a, b);
+  });
+}
+
+// Sort a whole table in place. Only used for tables that render every row, so
+// the sort sees the full set rather than whatever page happens to be showing.
+function applySort(table) {
+  if (!table || !table.tHead || !table.tBodies[0]) return;
+  paintSortMarks(table);
   const body = table.tBodies[0];
   const rows = [...body.rows];
   rows.forEach((row, i) => {
     if (row.dataset.orig === undefined) row.dataset.orig = String(i);
   });
-  const original = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);
-  const order = state
-    ? (a, b) => {
-        const av = sortValue(a.cells[state.index]);
-        const bv = sortValue(b.cells[state.index]);
-        if (av === null && bv === null) return original(a, b);
-        if (av === null) return 1;
-        if (bv === null) return -1;
-        const cmp = compareValues(av, bv);
-        return cmp ? cmp * state.dir : original(a, b);
-      }
-    : original;
-  rows.sort(order);
-  for (const row of rows) body.append(row);
+  for (const row of sortRows(table, rows)) body.append(row);
 }
 
 function applyAllSorts() {
-  for (const id of SORTABLE) applySort($(id));
+  for (const id of IN_PLACE_SORTS) applySort($(id));
 }
