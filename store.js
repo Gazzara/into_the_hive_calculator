@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = "into-the-hive";
   var FORMAT = "into-the-hive-config";
-  var EFFECTS = Catalog.EFFECTS;
+  var BONUSES = Catalog.BONUSES;
   var state = null;
   var cache = { results: null, stale: false };
 
@@ -21,7 +21,7 @@ var Store = (function () {
   }
 
   function cleanTarget(value, cap) {
-    var allowed = Catalog.targetOptions(cap).map(function (row) { return row[0]; });
+    var allowed = Catalog.targetOptions(cap);
     if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
     if (typeof value === "string") {
       if (value.trim() === "") return "any";
@@ -39,12 +39,14 @@ var Store = (function () {
   function cleanAugments(rows) {
     var out = [];
     (rows || []).forEach(function (aug) {
-      var fx = (aug.effects || []).map(function (name) {
+      // Saves and exports made before the rename store the list under "effects".
+      var held = aug.bonuses || aug.effects || [];
+      var fx = held.map(function (name) {
         return Catalog.CAPS[name] !== undefined ? name : "";
       }).slice(0, 3);
       while (fx.length < 3) fx.push("");
       out.push({
-        effects: fx,
+        bonuses: fx,
         note: aug.note || "",
         excluded: !!aug.excluded
       });
@@ -70,7 +72,7 @@ var Store = (function () {
         allowOverflow: cleanAllow(item.allowOverflow),
         targets: {}
       };
-      EFFECTS.forEach(function (row) {
+      BONUSES.forEach(function (row) {
         shot.targets[row[0]] = cleanTarget(targets[row[0]], row[1]);
       });
       out.push(shot);
@@ -117,7 +119,7 @@ var Store = (function () {
       targets: {},
       presets: cleanPresets(ui.presets)
     };
-    EFFECTS.forEach(function (row) {
+    BONUSES.forEach(function (row) {
       loaded.targets[row[0]] = cleanTarget(targets[row[0]], row[1]);
     });
     var augments = Array.isArray(data.augments) ? cleanAugments(data.augments) : [];
@@ -184,10 +186,11 @@ var Store = (function () {
         allowInclude: ui.allowInclude,
         allowExclude: ui.allowExclude,
         allowOverflow: ui.allowOverflow,
-        targets: EFFECTS.map(function (row) {
+        targets: BONUSES.map(function (row) {
           return {
             name: row[0],
             color: row[2],
+            cap: row[1],
             target: ui.targets[row[0]],
             options: Catalog.targetOptions(row[1])
           };
@@ -243,7 +246,11 @@ var Store = (function () {
       ui[field] = cleanAllow(op.value);
       stale = true;
     } else if (kind === "clear") {
-      EFFECTS.forEach(function (row) { ui.targets[row[0]] = "any"; });
+      ui.pick = 3;
+      ui.allowInclude = 1;
+      ui.allowExclude = 0;
+      ui.allowOverflow = 0;
+      BONUSES.forEach(function (row) { ui.targets[row[0]] = "any"; });
       stale = true;
     } else if (kind === "preset") {
       preset(op, ui);
@@ -261,14 +268,14 @@ var Store = (function () {
         stale = true;
       } else if (op.field === "note") {
         aug.note = String(op.value || "").trim();
-      } else if (op.field === "effect") {
+      } else if (op.field === "bonus") {
         var slot = Number(op.slot);
         if (!(slot >= 0 && slot < 3)) return;
-        aug.effects[slot] = Catalog.CAPS[op.value] !== undefined ? op.value : "";
+        aug.bonuses[slot] = Catalog.CAPS[op.value] !== undefined ? op.value : "";
         stale = true;
       }
     } else if (kind === "add") {
-      data.augments.push({ effects: ["", "", ""], note: "", excluded: false });
+      data.augments.push({ bonuses: ["", "", ""], note: "", excluded: false });
       stale = true;
     } else if (kind === "del") {
       var at = Number(op.i);

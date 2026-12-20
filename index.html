@@ -40,39 +40,43 @@
       <span id="presetList"></span>
     </div>
     <div class="controls">
-      <label class="inline">Pick
+      <span class="inline">
+        <span>Pick</span>
         <span class="stepper">
           <button type="button" id="pickDown" class="arrow" aria-label="Fewer picks"></button>
           <input id="pick" type="number" min="1" max="5" value="3">
           <button type="button" id="pickUp" class="arrow" aria-label="More picks"></button>
         </span>
-      </label>
-      <label class="inline">Unmet Includes
+      </span>
+      <span class="inline">
+        <span class="tip" data-tip="Wanted bonuses the set may still be missing">Unmet Includes</span>
         <span class="stepper">
           <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
           <input id="allowInclude" type="number" min="0" value="0">
           <button type="button" id="allowIncludeUp" class="arrow" aria-label="More unmet includes"></button>
         </span>
-      </label>
-      <label class="inline">Unmet Excludes
+      </span>
+      <span class="inline">
+        <span class="tip" data-tip="Bonuses marked No the set may still contain">Unmet Excludes</span>
         <span class="stepper">
           <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
           <input id="allowExclude" type="number" min="0" value="0">
           <button type="button" id="allowExcludeUp" class="arrow" aria-label="More unmet excludes"></button>
         </span>
-      </label>
-      <label class="inline">Allow Overflow
+      </span>
+      <span class="inline">
+        <span class="tip" data-tip="Copies beyond an exact target the set may still hold">Allow Overflow</span>
         <span class="stepper">
           <button type="button" id="allowOverflowDown" class="arrow" aria-label="Less overflow"></button>
           <input id="allowOverflow" type="number" min="0" value="0">
           <button type="button" id="allowOverflowUp" class="arrow" aria-label="More overflow"></button>
         </span>
-      </label>
+      </span>
       <button type="button" id="resetTargets" class="push">Reset</button>
     </div>
     <table class="fit">
-      <thead><tr><th>Effect</th><th>Target</th></tr></thead>
-      <tbody id="effects"></tbody>
+      <thead><tr><th>Bonus</th><th>Target</th></tr></thead>
+      <tbody id="bonusRows"></tbody>
     </table>
     <div class="controls">
       <button type="button" id="calc">Calculate</button>
@@ -87,7 +91,7 @@
       <h2 id="resultTitle">Results</h2>
       <table id="resultsTable">
         <thead>
-          <tr><th>Augments</th><th>Discrepancy</th><th>Effects</th><th>Pieces</th></tr>
+          <tr><th>Augments</th><th>Discrepancy</th><th>Bonuses</th><th>Pieces</th></tr>
         </thead>
         <tbody id="results"></tbody>
       </table>
@@ -98,7 +102,7 @@
   <section class="block">
     <h2>Augments Inventory</h2>
     <table class="aug">
-      <thead><tr><th></th><th>Exclude</th><th>Effect</th><th>Effect</th><th>Effect</th><th>Note</th><th></th></tr></thead>
+      <thead><tr><th></th><th>Exclude</th><th>Bonus</th><th>Bonus</th><th>Bonus</th><th>Note</th><th></th></tr></thead>
       <tbody id="augments"></tbody>
     </table>
     <p class="controls after">
@@ -108,7 +112,7 @@
   <section class="block">
     <h2>Augments Stats</h2>
     <table class="fit" id="augmentStatsTable">
-      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Effect</th><th>Effect</th><th>Effect</th><th>#</th></tr></thead>
+      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Bonus</th><th>Bonus</th><th>Bonus</th><th>#</th></tr></thead>
       <tbody id="augmentStats"></tbody>
     </table>
   </section>

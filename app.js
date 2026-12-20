@@ -8,7 +8,7 @@ function paint() {
   $("allowOverflow").value = view.ui.allowOverflow;
   showTab(view.ui.tab);
   paintPresets();
-  paintEffects();
+  paintBonusPicker();
   paintAugments();
   paintAugmentStats();
   paintResults();

@@ -40,95 +40,114 @@ function paintResults() {
     disc.className = "disc";
     signs(disc, row.plus, "+", "plus");
     signs(disc, row.minus, "\u2212", "minus");
-    const effects = document.createElement("td");
-    effects.className = "fxcol";
+    const bonuses = document.createElement("td");
+    bonuses.className = "fxcol";
     const rest = document.createElement("div");
     items(rest, row.rest);
     const wanted = document.createElement("div");
     wanted.className = "picked";
     items(wanted, row.wanted);
-    effects.append(rest, wanted);
+    bonuses.append(rest, wanted);
     const pieces = document.createElement("td");
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       const id = document.createElement("b");
       id.textContent = piece.excluded ? "(" + piece.n + ")" : String(piece.n);
       line.append(id, document.createTextNode("  "));
-      items(line, piece.effects.map((name) => ({ name })));
+      items(line, piece.bonuses.map((name) => ({ name })));
       pieces.append(line);
     }
-    tr.append(ids, disc, effects, pieces);
+    tr.append(ids, disc, bonuses, pieces);
     body.append(tr);
   }
   applySort($("resultsTable"));
 }
 
 function paintNavArrows() {
-  $("pickDown").append(icon("left"));
-  $("pickUp").append(icon("right"));
+  $("pickDown").append(icon("minus"));
+  $("pickUp").append(icon("plus"));
   for (const id of ["allowIncludeDown", "allowExcludeDown", "allowOverflowDown"]) {
-    $(id).append(icon("left"));
+    $(id).append(icon("minus"));
   }
   for (const id of ["allowIncludeUp", "allowExcludeUp", "allowOverflowUp"]) {
-    $(id).append(icon("right"));
+    $(id).append(icon("plus"));
   }
 }
 
-function paintEffects() {
-  const body = $("effects");
+function paintBonusPicker() {
+  const body = $("bonusRows");
   body.innerHTML = "";
-  for (const effect of view.ui.targets) {
+  for (const bonus of view.ui.targets) {
     const tr = document.createElement("tr");
     const name = document.createElement("td");
     const span = document.createElement("span");
-    span.className = "fx-" + effect.color;
-    span.textContent = effect.name;
+    span.className = "fx-" + bonus.color;
+    span.textContent = bonus.name;
     name.append(span);
     const cell = document.createElement("td");
-    const wrap = document.createElement("span");
-    wrap.className = "stepper";
+    const picker = document.createElement("span");
+    picker.className = "bonus";
     const down = document.createElement("button");
     down.type = "button";
-    down.className = "arrow";
-    down.setAttribute("aria-label", "Previous target for " + effect.name);
-    down.append(icon("left"));
-    const up = document.createElement("button");
-    up.type = "button";
-    up.className = "arrow";
-    up.setAttribute("aria-label", "Next target for " + effect.name);
-    up.append(icon("right"));
+    down.className = "step";
+    down.setAttribute("aria-label", "Previous target for " + bonus.name);
+    down.append(icon("minus"));
+    const group = document.createElement("span");
+    group.className = "joined";
+    const opSel = document.createElement("select");
+    opSel.className = "op";
+    for (const [value, symbol, label] of Catalog.OPS) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      opSel.append(opt);
+    }
     const sel = document.createElement("select");
     sel.className = "target";
-    for (const [value, label] of effect.options) {
+    for (const [value, label] of Catalog.valueOptions(bonus.cap)) {
       const opt = document.createElement("option");
       opt.value = value;
       opt.textContent = label;
       sel.append(opt);
     }
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "step";
+    up.setAttribute("aria-label", "Next target for " + bonus.name);
+    up.append(icon("plus"));
     const paint = () => {
-      sel.value = effect.target;
-      sel.classList.toggle("pos", effect.target !== "any" && effect.target !== "no");
-      sel.classList.toggle("neg", effect.target === "no");
+      const value = Catalog.targetValue(bonus.target);
+      const op = Catalog.targetOp(bonus.target);
+      const numeric = op !== null;
+      sel.value = value;
+      sel.classList.toggle("pos", numeric);
+      sel.classList.toggle("neg", bonus.target === "no");
+      sel.classList.toggle("idle", bonus.target === "any");
+      opSel.value = op === null ? ">=" : op;
+      opSel.classList.toggle("muted", !numeric);
+      opSel.disabled = !numeric;
+      group.classList.toggle("wide", !numeric);
+    };
+    const send = (value, op) => {
+      bonus.target = Catalog.makeTarget(value, op);
+      paint();
+      act({ op: "target", name: bonus.name, target: bonus.target }, "results");
     };
     const step = (delta) => {
-      const values = effect.options.map(([value]) => value);
-      const at = values.indexOf(effect.target);
+      const values = Catalog.valueOptions(bonus.cap).map(([value]) => value);
+      const at = values.indexOf(Catalog.targetValue(bonus.target));
       const next = values[Math.min(values.length - 1, Math.max(0, at + delta))];
-      if (next === effect.target) return;
-      effect.target = next;
-      paint();
-      act({ op: "target", name: effect.name, target: next }, "results");
+      if (next === Catalog.targetValue(bonus.target)) return;
+      send(next, Catalog.targetOp(bonus.target));
     };
     paint();
     down.addEventListener("click", () => step(-1));
     up.addEventListener("click", () => step(1));
-    sel.addEventListener("change", () => {
-      effect.target = sel.value;
-      paint();
-      act({ op: "target", name: effect.name, target: sel.value }, "results");
-    });
-    wrap.append(down, sel, up);
-    cell.append(wrap);
+    sel.addEventListener("change", () => send(sel.value, Catalog.targetOp(bonus.target)));
+    opSel.addEventListener("change", () => send(Catalog.targetValue(bonus.target), opSel.value));
+    group.append(opSel, sel);
+    picker.append(down, group, up);
+    cell.append(picker);
     tr.append(name, cell);
     body.append(tr);
   }
@@ -147,17 +166,17 @@ function paintPresets() {
       $("presetName").value = name;
       act({ op: "preset", action: "load", name }, "all");
     });
-    const gear = document.createElement("button");
-    gear.type = "button";
-    gear.className = "set";
-    gear.setAttribute("aria-label", "Rename or delete preset " + name);
-    gear.innerHTML = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"8\" r=\"2.1\"/><path d=\"M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1\"/></svg>";
-    gear.addEventListener("click", () => {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "set";
+    edit.setAttribute("aria-label", "Rename or delete preset " + name);
+    edit.innerHTML = "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.9 2.2a3.4 3.4 0 0 0-4.2 4.2l-4.4 4.4a1.2 1.2 0 0 0 0 1.7l1.2 1.2a1.2 1.2 0 0 0 1.7 0l4.4-4.4a3.4 3.4 0 0 0 4.2-4.2l-2 2-1.7-.4-.4-1.7z\"/></svg>";
+    edit.addEventListener("click", () => {
       presetEditing = name;
       $("presetRename").value = name;
       $("presetDialog").showModal();
     });
-    wrap.append(load, gear);
+    wrap.append(load, edit);
     box.append(wrap);
   }
 }

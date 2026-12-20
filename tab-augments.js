@@ -1,18 +1,18 @@
-// Augment inventory and the per-effect tally.
+// Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-function effectSelect(value) {
+function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.append(document.createElement("option"));
-  for (const effect of view.ui.targets) {
+  for (const bonus of view.ui.targets) {
     const opt = document.createElement("option");
-    opt.value = effect.name;
-    opt.textContent = effect.name;
-    opt.className = "fx-" + effect.color;
+    opt.value = bonus.name;
+    opt.textContent = bonus.name;
+    opt.className = "fx-" + bonus.color;
     sel.append(opt);
   }
   sel.value = value;
-  const hit = view.ui.targets.find((effect) => effect.name === sel.value);
+  const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
   return sel;
 }
@@ -54,11 +54,11 @@ function paintAugments() {
       act({ op: "aug", i, field: "excluded", value: exclude.checked }, "results");
     });
     [0, 1, 2].forEach((slot) => {
-      const sel = effectSelect(aug.effects[slot]);
+      const sel = bonusSelect(aug.bonuses[slot]);
       sel.addEventListener("change", () => {
-        const hit = view.ui.targets.find((effect) => effect.name === sel.value);
+        const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
         sel.className = "fx" + (hit ? " fx-" + hit.color : "");
-        act({ op: "aug", i, field: "effect", slot, value: sel.value }, "results");
+        act({ op: "aug", i, field: "bonus", slot, value: sel.value }, "results");
       });
       tr.cells[2 + slot].append(sel);
     });
@@ -83,16 +83,16 @@ function paintAugments() {
 
 function paintAugmentStats() {
   const rank = (name) => {
-    const i = view.ui.targets.findIndex((effect) => effect.name === name);
+    const i = view.ui.targets.findIndex((bonus) => bonus.name === name);
     return name && i >= 0 ? i : 999;
   };
   const groups = new Map();
   view.data.augments.forEach((aug, i) => {
-    const effects = aug.effects.slice().sort((a, b) => rank(a) - rank(b));
-    const key = effects.join("\0");
+    const bonuses = aug.bonuses.slice().sort((a, b) => rank(a) - rank(b));
+    const key = bonuses.join("\0");
     let group = groups.get(key);
     if (!group) {
-      group = { effects, nums: [], excluded: 0 };
+      group = { bonuses, nums: [], excluded: 0 };
       groups.set(key, group);
     }
     group.nums.push(i + 1);
@@ -100,7 +100,7 @@ function paintAugmentStats() {
   });
   const rows = [...groups.values()].sort((a, b) => {
     for (let i = 0; i < 3; i++) {
-      const diff = rank(a.effects[i]) - rank(b.effects[i]);
+      const diff = rank(a.bonuses[i]) - rank(b.bonuses[i]);
       if (diff) return diff;
     }
     return a.nums[0] - b.nums[0];
@@ -116,11 +116,11 @@ function paintAugmentStats() {
     excluded.className = "occ";
     excluded.textContent = group.excluded ? "(" + group.excluded + ")" : "";
     tr.append(count, excluded);
-    for (const name of group.effects) {
+    for (const name of group.bonuses) {
       const td = document.createElement("td");
       if (name) {
         const span = document.createElement("span");
-        const known = view.ui.targets.find((effect) => effect.name === name);
+        const known = view.ui.targets.find((bonus) => bonus.name === name);
         span.className = known ? "fx-" + known.color : "";
         span.textContent = name;
         td.append(span);

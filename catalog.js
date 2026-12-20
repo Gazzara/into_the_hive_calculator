@@ -1,8 +1,8 @@
-// Game data the page treats as fixed: effect list, per-effect caps, and colors.
+// Game data the page treats as fixed: bonus list, per-bonus caps, and colors.
 var Catalog = (function () {
   "use strict";
 
-  var EFFECTS = [
+  var BONUSES = [
     ["Damage", 2, "red"],
     ["Fire Rate", 2, "red"],
     ["Weak Spot Damage", 2, "red"],
@@ -18,33 +18,64 @@ var Catalog = (function () {
     ["Auto Loader", 1, "purple"]
   ];
 
-  var TARGETS = [
-    ["no", "No"],
-    ["any", "Any"],
-    ["=1", "=1"],
-    [">=1", "\u22651"],
-    ["=2", "=2"]
-  ];
+  // Comparators a numeric target can carry, and the values they apply to.
+  var OPS = [["<=", "\u2264", "At Most"], ["=", "=", "Exactly"], [">=", "\u2265", "At Least"]];
+  var VALUES = [["no", "No"], ["any", "Any"], ["1", "1"], ["2", "2"]];
 
   var CAPS = {};
   var ORDER = {};
 
-  EFFECTS.forEach(function (row, i) {
+  BONUSES.forEach(function (row, i) {
     CAPS[row[0]] = row[1];
     ORDER[row[0]] = i;
   });
 
-  // "=2" would be unfillable on an effect that caps at one copy.
+  // Every target string this bonus can hold. A value above the cap is dropped
+  // because it could never be filled.
   function targetOptions(cap) {
-    return TARGETS
-      .filter(function (row) { return row[0] !== "=2" || cap >= 2; })
-      .map(function (row) { return [row[0], row[1]]; });
+    var out = ["no", "any"];
+    VALUES.forEach(function (row) {
+      var n = Number(row[0]);
+      if (!n || n > cap) return;
+      OPS.forEach(function (op) { out.push(op[0] + n); });
+    });
+    return out;
+  }
+
+  function valueOptions(cap) {
+    return VALUES.filter(function (row) {
+      var n = Number(row[0]);
+      return !n || n <= cap;
+    });
+  }
+
+  // The box shows the value alone; the comparator lives in the buttons beside it.
+  function targetValue(target) {
+    if (target === "no" || target === "any") return target;
+    return String(Number(String(target).replace(/[^0-9]/g, "")));
+  }
+
+  function targetOp(target) {
+    if (target === "no" || target === "any") return null;
+    var hit = OPS.filter(function (row) { return String(target).indexOf(row[0]) === 0; })[0];
+    return hit ? hit[0] : null;
+  }
+
+  function makeTarget(value, op) {
+    if (value === "no" || value === "any") return value;
+    var known = OPS.some(function (row) { return row[0] === op; });
+    return (known ? op : ">=") + Number(value);
   }
 
   return {
-    EFFECTS: EFFECTS,
+    BONUSES: BONUSES,
     CAPS: CAPS,
     ORDER: ORDER,
-    targetOptions: targetOptions
+    OPS: OPS,
+    targetOptions: targetOptions,
+    valueOptions: valueOptions,
+    targetValue: targetValue,
+    targetOp: targetOp,
+    makeTarget: makeTarget
   };
 })();
