@@ -3,9 +3,6 @@ var Search = (function () {
   "use strict";
 
   var LIMIT = 500;   // best matches kept in memory, which is ten pages of them
-  var BONUSES = Catalog.BONUSES;
-  var ORDER = Catalog.ORDER;
-  var SPAN = BONUSES.length;
   var OPEN = Infinity; // an allowance that never runs out, used by the closest-fit pass
 
   // Keys are nested arrays, so compare them element by element, shortest last.
@@ -42,12 +39,13 @@ var Search = (function () {
   // Per bonus in canonical order: lowest, highest, rejected bucket, cap, and the
   // fewest entries that can fill it, which is the floor the result table signs
   // against. A bound above the cap can never be reached, so it is clamped down.
-  function plan(targets) {
+  function plan(variant, targets) {
     var rows = [];
-    for (var i = 0; i < BONUSES.length; i++) {
-      var target = targets[BONUSES[i].name];
-      var row = parseTarget(target, BONUSES[i].max);
-      row.push(Catalog.entryRange(target, BONUSES[i].top, BONUSES[i].max)[0]);
+    var bonuses = variant.bonuses;
+    for (var i = 0; i < bonuses.length; i++) {
+      var target = targets[bonuses[i].name];
+      var row = parseTarget(target, bonuses[i].max);
+      row.push(Catalog.entryRange(target, bonuses[i].top, bonuses[i].max)[0]);
       rows.push(row);
     }
     return rows;
@@ -85,11 +83,11 @@ var Search = (function () {
     return [short, unwanted, overflow, disc];
   }
 
-  function knownOf(aug) {
+  function knownOf(variant, aug) {
     var out = [];
     for (var i = 0; i < aug.bonuses.length; i++) {
       var slot = aug.bonuses[i];
-      if (slot && ORDER[slot.name] !== undefined) {
+      if (slot && variant.order[slot.name] !== undefined) {
         out.push({ name: slot.name, level: slot.level });
       }
     }
@@ -97,23 +95,25 @@ var Search = (function () {
   }
 
   // Everything the page needs to draw one result row.
-  function describe(combo, slots, data) {
-    var counts = new Array(SPAN).fill(0);
+  function describe(variant, combo, slots, data) {
+    var bonuses = variant.bonuses;
+    var order = variant.order;
+    var counts = new Array(bonuses.length).fill(0);
     // The levels the augments carry, in the order they were added, so a total
     // built from several can show its parts beside it. Levels past the ceiling are
     // listed too: the bracket reports what the augments hold, the total beside it
-    // is what the weapon shows.
+    // is what the game shows.
     var parts = [];
-    for (var i = 0; i < SPAN; i++) parts.push([]);
+    for (var i = 0; i < bonuses.length; i++) parts.push([]);
     for (var k = 0; k < combo.length; k++) {
       var held = data[combo[k]].bonuses;
       for (var e = 0; e < held.length; e++) {
         var slot = held[e];
         if (!slot) continue;
-        var at = ORDER[slot.name];
+        var at = order[slot.name];
         if (at === undefined) continue;
         parts[at].push(slot.level);
-        counts[at] = Math.min(counts[at] + slot.level, BONUSES[at].max);
+        counts[at] = Math.min(counts[at] + slot.level, bonuses[at].max);
       }
     }
     // Two rows rather than one: the bonuses that answer a target go on the small
@@ -131,10 +131,10 @@ var Search = (function () {
     var wanted = [];
     var outside = 0;
     for (var index = 0; index < slots.length; index++) {
-      var name = BONUSES[index].name;
+      var name = bonuses[index].name;
       var have = counts[index];
       var made = parts[index];
-      var cap = BONUSES[index].max;
+      var cap = bonuses[index].max;
       // Each level either fits under the ceiling or is cut by it. The remainder
       // of a level that straddles the ceiling is the partly wasted part; a level
       // entirely above it is wasted outright and gets no remark of its own.
@@ -164,7 +164,7 @@ var Search = (function () {
       pieces.push({
         n: combo[c] + 1,
         excluded: !!data[combo[c]].excluded,
-        bonuses: knownOf(data[combo[c]])
+        bonuses: knownOf(variant, data[combo[c]])
       });
     }
     return {
@@ -180,7 +180,7 @@ var Search = (function () {
   // An augment with no bonus fills nothing, so it is left out rather than padding
   // a set. Bonuses are kept as a sorted list of [bonus, level] pairs, so an
   // augment that lists the same bonus twice still adds both.
-  function pool(augments, ignoreExcludes) {
+  function pool(variant, augments, ignoreExcludes) {
     var picks = [];
     var excluded = 0;
     for (var i = 0; i < augments.length; i++) {
@@ -189,7 +189,7 @@ var Search = (function () {
       for (var e = 0; e < aug.bonuses.length; e++) {
         var slot = aug.bonuses[e];
         if (!slot) continue;
-        var at = ORDER[slot.name];
+        var at = variant.order[slot.name];
         if (at !== undefined) held.push([at, slot.level]);
       }
       held.sort(function (a, b) { return a[0] - b[0]; });
@@ -205,9 +205,9 @@ var Search = (function () {
 
   // The most levels of each bonus that `pick` augments could supply between them.
   // A target above this can never be filled, which is worth saying outright.
-  function ceiling(picks, slots, pick) {
+  function ceiling(variant, picks, slots, pick) {
     var per = [];
-    for (var i = 0; i < SPAN; i++) per.push([]);
+    for (var i = 0; i < variant.bonuses.length; i++) per.push([]);
     for (var k = 0; k < picks.length; k++) {
       var seen = {};
       var held = picks[k].bonuses;
@@ -227,7 +227,7 @@ var Search = (function () {
       for (var n = 0; n < Math.min(pick, sizes.length); n++) best += sizes[n];
       var most = Math.min(best, slots[s][3]);
       if (need > most) {
-        rows.push({ name: BONUSES[s].name, need: need, most: most, cap: slots[s][3] });
+        rows.push({ name: variant.bonuses[s].name, need: need, most: most, cap: slots[s][3] });
       }
     }
     return rows;
@@ -416,16 +416,18 @@ var Search = (function () {
     var allowEx = opts.allowExclude;
     var allowOver = opts.allowOverflow;
     var data = opts.augments;
+    var variant = opts.variant || Catalog.VARIANTS[0];
+    var span = variant.bonuses.length;
 
-    var pooled = pool(data, opts.ignoreExcludes);
+    var pooled = pool(variant, data, opts.ignoreExcludes);
     var picks = pooled.picks;
-    var slots = plan(opts.targets);
+    var slots = plan(variant, opts.targets);
     var head = {
       pick: pick,
       available: picks.length,
       excluded: pooled.excluded,
       usedExcluded: !!opts.ignoreExcludes,
-      impossible: ceiling(picks, slots, pick)
+      impossible: ceiling(variant, picks, slots, pick)
     };
     var none = { ...head, met: false, short: false, total: 0, rows: [] };
 
@@ -441,7 +443,7 @@ var Search = (function () {
       picks: picks,
       slots: slots,
       reach: reaches(picks, slots),
-      counts: new Array(SPAN).fill(0),
+      counts: new Array(span).fill(0),
       needTotal: needTotal,
       allowInclude: allowIn,
       allowExclude: allowEx,
@@ -465,7 +467,7 @@ var Search = (function () {
         met: true,
         short: false,
         total: total,
-        rows: met.rows.map(function (row) { return describe(row[1][7], slots, data); })
+        rows: met.rows.map(function (row) { return describe(variant, row[1][7], slots, data); })
       };
     }
 
@@ -476,7 +478,7 @@ var Search = (function () {
     setup.allowInclude = OPEN;
     setup.allowExclude = OPEN;
     setup.allowOverflow = OPEN;
-    setup.counts = new Array(SPAN).fill(0);
+    setup.counts = new Array(span).fill(0);
     eachSet(setup, function (t, skips, rest, wanted, combo) {
       var entry = entryOf(t, skips, rest, wanted, combo.slice());
       near.offer(gapKey(entry, allowIn, allowEx, allowOver), entry);
@@ -500,7 +502,7 @@ var Search = (function () {
       met: false,
       short: false,
       total: 0,
-      rows: near.rows.map(function (row) { return describe(row[1][7], slots, data); })
+      rows: near.rows.map(function (row) { return describe(variant, row[1][7], slots, data); })
     };
   }
 

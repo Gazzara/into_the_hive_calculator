@@ -146,13 +146,16 @@ h2.divided {
 /* The status list under the Output Results heading, quiet enough to read as a
    note on the heading rather than a second heading. It keeps the browser's
    bullets so it matches the notes on the other tabs. */
+/* The result report is one line rather than a list, so it carries no marker and
+   no list indent: the marker would put a bullet in front of a sentence that is
+   meant to read as a status line. */
 .results > .status {
   font-size: 12px;
   color: var(--muted);
   margin: calc(-1 * var(--gap-sm)) 0 var(--gap-md);
-  padding-left: var(--gap-lg);
+  padding-left: 0;
+  list-style: none;
 }
-.status li + li { margin-top: var(--gap-xs); }
 /* An author display rule beats the browser's [hidden] rule, so the attribute has
    to be honored here by hand or the pager never goes away. */
 .pager[hidden] { display: none; }
@@ -627,4 +630,4 @@ button.stale { border-color: var(--accent); color: var(--accent); }
 .subtabs ~ div > .block { margin-top: var(--gap-lg); }
 /* The browser's [hidden] rule loses to the author rules above, so the pane is
    hidden by hand or the inactive one keeps its space. */
-#tab-augments > div[hidden] { display: none; }
+main > div[hidden] { display: none; }

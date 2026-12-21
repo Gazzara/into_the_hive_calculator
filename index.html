@@ -20,16 +20,50 @@
 </header>
 <div id="toast" hidden>Could not save</div>
 <nav class="tabs">
-  <button type="button" id="tabBtnAugments" aria-selected="true">Augments</button>
-  <button type="button" id="tabBtnCalculator" aria-selected="false">Calculator</button>
+  <button type="button" id="tabBtnWeapon" aria-selected="true">Weapon</button>
+  <button type="button" id="tabBtnUtility" aria-selected="false">Utility</button>
+  <button type="button" id="tabBtnThrowable" aria-selected="false">Throwable</button>
+  <button type="button" id="tabBtnDemolition" aria-selected="false">Demolition</button>
+  <button type="button" id="tabBtnMelee" aria-selected="false">Melee</button>
 </nav>
 </div>
 <main>
-  <div id="tab-calculator" hidden>
+<nav class="subtabs">
+  <button type="button" id="subBtnInventory" aria-selected="true">Inventory</button>
+  <button type="button" id="subBtnStats" aria-selected="false">Stats</button>
+  <button type="button" id="subBtnCalculator" aria-selected="false">Calculator</button>
+</nav>
+  <div id="sub-inventory">
+  <section class="block">
+    <h2 id="inventoryTitle">Augments Inventory</h2>
+    <ul class="hint">
+      <li>Keep track of your augments here.</li>
+      <li>Anything ticked as excluded gets skipped by the <a href="#" class="jump" data-sub="calculator">Calculator</a>. e.g. you can tick an augment after it is already in a weapon.</li>
+      <li>Notes are yours, you may type anything in it. e.g. you can enter the weapon name the augment is in.</li>
+    </ul>
+    <table class="aug">
+      <thead><tr><th></th><th>Exclude</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Note</th><th></th></tr></thead>
+      <tbody id="augments"></tbody>
+    </table>
+    <p class="controls after">
+      <button id="addAugment" type="button">Add Augment</button>
+    </p>
+  </section>
+  </div>
+  <div id="sub-stats" hidden>
+  <section class="block">
+    <h2>Augments Stats</h2>
+    <table class="fit" id="augmentStatsTable">
+      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>#</th></tr></thead>
+      <tbody id="augmentStats"></tbody>
+    </table>
+  </section>
+  </div>
+  <div id="sub-calculator" hidden>
   <section class="block">
     <h2>Augments Calculator</h2>
     <ul class="hint">
-      <li>Add your augments in the <a href="#" class="jump" data-jump="augments" data-sub="inventory">Augments - Inventory</a> tab first, then pick targets here to see which sets meet them.</li>
+      <li>Add your augments in the <a href="#" class="jump" data-sub="inventory">Inventory</a> pane first, then pick targets here to see which sets meet them.</li>
     </ul>
     <h2 class="divided">Input Targets</h2>
     <div class="controls presets below">
@@ -44,15 +78,15 @@
     </div>
     <div class="controls">
       <span class="inline">
-        <span>Pick</span>
+        <span>Pick Augments</span>
         <span class="stepper">
-          <button type="button" id="pickDown" class="arrow" aria-label="Fewer picks"></button>
+          <button type="button" id="pickDown" class="arrow" aria-label="Fewer augments"></button>
           <input id="pick" type="number" min="1" max="5" value="3">
-          <button type="button" id="pickUp" class="arrow" aria-label="More picks"></button>
+          <button type="button" id="pickUp" class="arrow" aria-label="More augments"></button>
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="How many wanted entries the set may still be short of">Unmet Includes</span>
+        <span class="tip" data-tip="How many wanted bonus entries the set may still be short of">Unmet Includes</span>
         <span class="stepper">
           <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
           <input id="allowInclude" type="number" min="0" value="1">
@@ -60,7 +94,7 @@
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="How many entries marked &quot;No&quot; the set may still contain">Unmet Excludes</span>
+        <span class="tip" data-tip="How many bonus entries marked &quot;No&quot; the set may still contain">Unmet Excludes</span>
         <span class="stepper">
           <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
           <input id="allowExclude" type="number" min="0" value="0">
@@ -68,11 +102,11 @@
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="How many extra entries are allowed">Totally Wasted</span>
+        <span class="tip" data-tip="How many extra bonus entries are allowed">Totally Wasted</span>
         <span class="stepper">
-          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Fewer totally wasted entries"></button>
+          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Fewer totally wasted bonus entries"></button>
           <input id="allowOverflow" type="number" min="0" value="0">
-          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More totally wasted entries"></button>
+          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More totally wasted bonus entries"></button>
         </span>
       </span>
       <button type="button" id="resetTargets" class="push">Reset</button>
@@ -106,38 +140,6 @@
       </div>
     </div>
   </section>
-  </div>
-  <div id="tab-augments">
-  <nav class="subtabs">
-    <button type="button" id="subBtnInventory" aria-selected="true">Inventory</button>
-    <button type="button" id="subBtnStats" aria-selected="false">Stats</button>
-  </nav>
-  <div id="sub-inventory">
-  <section class="block">
-    <h2>Augments Inventory</h2>
-    <ul class="hint">
-      <li>Keep track of your augments here.</li>
-      <li>Anything ticked as excluded gets skipped by the <a href="#" class="jump" data-jump="calculator">Calculator</a>. e.g. you can tick an augment after it is already in a weapon.</li>
-      <li>Notes are yours, you may type anything in it. e.g. you can enter the weapon name the augment is in.</li>
-    </ul>
-    <table class="aug">
-      <thead><tr><th></th><th>Exclude</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Note</th><th></th></tr></thead>
-      <tbody id="augments"></tbody>
-    </table>
-    <p class="controls after">
-      <button id="addAugment" type="button">Add Augment</button>
-    </p>
-  </section>
-  </div>
-  <div id="sub-stats" hidden>
-  <section class="block">
-    <h2>Augments Stats</h2>
-    <table class="fit" id="augmentStatsTable">
-      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>#</th></tr></thead>
-      <tbody id="augmentStats"></tbody>
-    </table>
-  </section>
-  </div>
   </div>
 <dialog id="presetDialog">
   <h2>Preset</h2>

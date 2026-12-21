@@ -42,7 +42,7 @@ function slotPicker(aug, i, slot, held) {
 
   // The levels this bonus rolls.
   const paint = () => {
-    const top = Catalog.TOPS[sel.value] || 0;
+    const top = currentVariant().tops[sel.value] || 0;
     level.innerHTML = "";
     for (let n = 1; n <= top; n++) {
       const opt = document.createElement("option");
@@ -54,7 +54,7 @@ function slotPicker(aug, i, slot, held) {
     current = Math.min(current, top) || top;
     level.value = String(current);
     level.disabled = !top;
-    level.title = top ? Catalog.effect(sel.value, current) : "";
+    level.title = top ? currentVariant().effect(sel.value, current) : "";
     // The whole pair takes the level's quality, not just the numeral.
     if (top) {
       group.dataset.q = String(Catalog.quality(current));
@@ -73,7 +73,7 @@ function slotPicker(aug, i, slot, held) {
   });
   level.addEventListener("change", () => {
     current = Number(level.value);
-    level.title = Catalog.effect(sel.value, current);
+    level.title = currentVariant().effect(sel.value, current);
     level.dataset.q = String(Catalog.quality(current));
     group.dataset.q = String(Catalog.quality(current));
     act({ op: "aug", i, field: "level", slot, level: current }, "results");

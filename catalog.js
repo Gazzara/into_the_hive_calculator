@@ -1,52 +1,35 @@
-// Game data the page treats as fixed: the bonuses a weapon can carry, the levels
-// each one rolls at, the effect every level is worth, and the color it is drawn
-// in.
+// Game data the page treats as fixed: the five kinds of augment, the bonuses each
+// one can carry, the levels every bonus rolls at, and what each level is worth.
 var Catalog = (function () {
   "use strict";
 
   var ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
   var SLOTS = 3;   // bonus slots on one augment
+  var PICK = 3;    // augments a set holds, the default every variant starts on
 
   // Quality is the level a bonus is held at, drawn in a color: white, green,
   // blue, purple, yellow, then red for everything from the sixth level up.
   var QUALITY = 6;
 
   // A bonus rolls at levels 1..`top`. Past the last listed level the effect climbs
-  // by `step` until it reaches `peak`, the most the weapon will ever show; levels
-  // past that are wasted. Sidearm and Auto Loader do not scale, so they list their
-  // one effect instead.
-  var BONUSES = expand([
-    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
-    { name: "Explosive Rounds", color: "orange", text: [
-      "10% chance, 3-stud blast",
-      "15% chance, 3.5-stud blast",
-      "20% chance, 4-stud blast",
-      "25% chance, 4.5-stud blast"
-    ] },
-    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
-    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
-    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
-    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
-    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-    { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
-    { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
-  ]);
-
-  // The effect at every level, from the rolled ones up to the first that reaches
-  // the peak. That length is what caps the bonus.
+  // by `step` until it reaches `peak`, the most the game will ever show; levels
+  // past that are wasted. A bonus that does not scale lists its one effect
+  // instead. The climb is signed, so a penalty that grows deeper steps down to a
+  // negative peak.
   function ladder(row) {
     var out = row.values.map(function (value) { return row.fmt.replace("{v}", value); });
     if (!row.step) return out;
     var last = row.values[row.values.length - 1];
-    for (var n = 1; ; n++) {
-      var value = Math.min(row.peak, last + row.step * n);
+    var down = row.step < 0;
+    // The cap on the loop is a guard, not a rule: a peak the step cannot reach
+    // exactly would otherwise walk forever.
+    for (var n = 1; out.length < 64; n++) {
+      var raw = last + row.step * n;
+      var value = down ? Math.max(row.peak, raw) : Math.min(row.peak, raw);
       out.push(row.fmt.replace("{v}", value));
-      if (value >= row.peak) return out;
+      if (value === row.peak) break;
     }
+    return out;
   }
 
   // Fill in the effect list, plus the two level counts everything else reads:
@@ -67,17 +50,164 @@ var Catalog = (function () {
     { id: ">=", label: "At Least" }
   ];
 
-  var CAPS = {};
-  var TOPS = {};
-  var ORDER = {};
-  var BY_NAME = {};
+  // One kind of augment. Every variant obeys the same rules in this file, so a
+  // variant is just its bonus list plus the lookups built from that list. Keeping
+  // the lookups on the variant rather than on the module is what lets five lists
+  // with overlapping names coexist.
+  function table(id, name, rows, defaults) {
+    expand(rows);
+    var order = {};
+    var caps = {};
+    var tops = {};
+    var byName = {};
+    rows.forEach(function (row, i) {
+      order[row.name] = i;
+      caps[row.name] = row.max;
+      tops[row.name] = row.top;
+      byName[row.name] = row;
+    });
 
-  BONUSES.forEach(function (bonus, i) {
-    CAPS[bonus.name] = bonus.max;
-    TOPS[bonus.name] = bonus.top;
-    ORDER[bonus.name] = i;
-    BY_NAME[bonus.name] = bonus;
-  });
+    // What one level of a bonus is worth, in the words the game uses.
+    function effect(bonusName, level) {
+      var bonus = byName[bonusName];
+      if (!bonus || !level) return "";
+      return bonus.text[Math.min(level, bonus.max) - 1] || "";
+    }
+
+    // A bonus held at a level, or null for a blank slot. A level the bonus does
+    // not roll is pulled back to the nearest one it does, so an old save or a
+    // bonus swapped in the page cannot leave a level the game never offers. With
+    // no level given, the highest rolled level is the one assumed.
+    function slot(bonusName, level) {
+      var bonus = byName[bonusName];
+      if (!bonus) return null;
+      var n = Math.trunc(Number(level));
+      if (!isFinite(n) || n < 1) n = bonus.top;
+      return { name: bonusName, level: Math.min(bonus.top, n) };
+    }
+
+    // The level at which a bonus first shows `amount`. Presets are written in the
+    // numbers the game shows rather than in levels, so they can be read against
+    // the table above instead of counted out by hand. A target past the peak
+    // clamps to the last level, and one no level reaches is null.
+    function levelOf(bonusName, amount) {
+      var bonus = byName[bonusName];
+      if (!bonus) return null;
+      for (var i = 0; i < bonus.text.length; i++) {
+        var shown = Number(String(bonus.text[i]).replace(/[^0-9.\-]/g, ""));
+        if (shown === amount) return i + 1;
+      }
+      return null;
+    }
+
+    var variant = {
+      id: id,
+      name: name,
+      bonuses: rows,
+      order: order,
+      caps: caps,
+      tops: tops,
+      effect: effect,
+      slot: slot,
+      levelOf: levelOf,
+      presets: []
+    };
+    // Built last, because a preset is written in the numbers and needs the whole
+    // variant to read them back into levels.
+    variant.presets = (defaults || []).map(function (row) {
+      return defaultPreset(variant, row[0], row[1]);
+    });
+    return variant;
+  }
+
+  // A preset a variant starts with, written in the numbers the game shows. The
+  // build is a list of [bonus, amount] pairs; anything it leaves out is "Any".
+  // Reading it through `levelOf` is what keeps it honest when a ladder changes.
+  function defaultPreset(variant, name, build) {
+    var targets = {};
+    variant.bonuses.forEach(function (bonus) { targets[bonus.name] = "any"; });
+    build.forEach(function (row) {
+      var level = variant.levelOf(row[0], row[1]);
+      if (!level) return;
+      // Exact, not a floor: a preset names the build it wants, so a set holding
+      // more than it asked for is not the build.
+      targets[row[0]] = "=" + level;
+    });
+    return {
+      name: name,
+      // Three augments is the standing default, however many bonuses the build
+      // names: a preset picks the target, not the number of augments to search.
+      pick: PICK,
+      allowInclude: 1,
+      allowExclude: 0,
+      allowOverflow: 0,
+      targets: targets
+    };
+  }
+
+  // The five kinds of augment. The last three are placeholders: an empty list
+  // simply offers nothing to hold or to target, and fills in when its bonuses are
+  // known.
+  var VARIANTS = [
+    table("weapon", "Weapon", [
+      { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+      { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+      { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
+      { name: "Explosive Rounds", color: "orange", text: [
+        "10% chance, 3-stud blast",
+        "15% chance, 3.5-stud blast",
+        "20% chance, 4-stud blast",
+        "25% chance, 4.5-stud blast"
+      ] },
+      { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
+      { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
+      { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
+      { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
+      { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
+      { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
+    ]),
+    table("utility", "Utility", [
+      { name: "Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
+      { name: "Cooldown", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
+      { name: "Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Turret Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Turret Fire Rate", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Turret Health", color: "green", values: [20, 40, 60], step: 20, peak: 100, fmt: "+{v}%" },
+      { name: "Fire Rounds", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} base burn" },
+      { name: "Twin Turret", color: "purple", text: ["Two turrets down"] },
+      { name: "Shock Dome", color: "purple", values: [4, 8, 12], step: 4, peak: 16, fmt: "{v} damage per second" }
+    ], [
+      ["Shock Trap", [
+        ["Radius", 50],
+        ["Duration", 90],
+        ["Cooldown", -50]
+      ]],
+      ["Dome Shield", [
+        ["Radius", 50],
+        ["Duration", 90],
+        ["Cooldown", -50],
+        ["Shock Dome", 16]
+      ]]
+    ]),
+    table("throwable", "Throwable", []),
+    table("demolition", "Demolition", []),
+    table("melee", "Melee", [])
+  ];
+
+  var BY_ID = {};
+  VARIANTS.forEach(function (row) { BY_ID[row.id] = row; });
+
+  function variant(id) {
+    return BY_ID[id] || VARIANTS[0];
+  }
+
+  // Whatever id a save or an op carries, the one this page can show.
+  function variantId(id) {
+    return BY_ID[id] ? id : VARIANTS[0].id;
+  }
 
   function roman(level) {
     return ROMAN[level] || String(level);
@@ -94,25 +224,6 @@ var Catalog = (function () {
     var n = Math.trunc(Number(level));
     if (!isFinite(n) || n < 1) return 0;
     return Math.min(QUALITY, n);
-  }
-
-  // What one level of a bonus is worth, in the words the game uses.
-  function effect(name, level) {
-    var bonus = BY_NAME[name];
-    if (!bonus || !level) return "";
-    return bonus.text[Math.min(level, bonus.max) - 1] || "";
-  }
-
-  // A bonus held at a level, or null for a blank slot. A level the bonus does not
-  // roll is pulled back to the nearest one it does, so an old save or a bonus
-  // swapped in the page cannot leave a level the game never offers. With no level
-  // given, the highest rolled level is the one assumed.
-  function slot(name, level) {
-    var bonus = BY_NAME[name];
-    if (!bonus) return null;
-    var n = Math.trunc(Number(level));
-    if (!isFinite(n) || n < 1) n = bonus.top;
-    return { name: name, level: Math.min(bonus.top, n) };
   }
 
   // The values the target box offers, "No" and "Any" included. A target is a
@@ -188,18 +299,16 @@ var Catalog = (function () {
   }
 
   return {
-    BONUSES: BONUSES,
-    CAPS: CAPS,
-    TOPS: TOPS,
-    ORDER: ORDER,
-    OPS: OPS,
+    VARIANTS: VARIANTS,
     SLOTS: SLOTS,
+    PICK: PICK,
+    OPS: OPS,
+    variant: variant,
+    variantId: variantId,
     roman: roman,
     bonusCount: bonusCount,
     entryRange: entryRange,
     quality: quality,
-    effect: effect,
-    slot: slot,
     values: values,
     label: label,
     targetOptions: targetOptions,

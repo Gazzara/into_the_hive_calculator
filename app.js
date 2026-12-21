@@ -6,7 +6,8 @@ function paint() {
   $("allowInclude").value = view.ui.allowInclude;
   $("allowExclude").value = view.ui.allowExclude;
   $("allowOverflow").value = view.ui.allowOverflow;
-  showTab(view.ui.tab);
+  $("inventoryTitle").textContent = currentVariant().name + " Augments Inventory";
+  showTab(view.ui.variant);
   showSub(view.ui.sub);
   paintPresets();
   paintBonusPicker();
@@ -28,7 +29,7 @@ function wireShell() {
     const label = tab[0].toUpperCase() + tab.slice(1);
     $("tabBtn" + label).addEventListener("click", () => {
       showTab(tab);
-      act({ op: "tab", tab }, "none");
+      act({ op: "tab", tab }, "all");
     });
   }
 
@@ -41,19 +42,14 @@ function wireShell() {
   }
 
   // A link written into the page rather than built by a painter, so it names the
-  // tab it jumps to in the markup and is wired here. A link may name a sub-tab
-  // too, which is how "Augments - Inventory" lands on the pane it names.
-  for (const link of document.querySelectorAll("a.jump[data-jump]")) {
+  // pane it jumps to in the markup and is wired here. The variant is whatever is
+  // already in view, so a link only has to name the pane.
+  for (const link of document.querySelectorAll("a.jump[data-sub]")) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
-      const tab = link.dataset.jump;
       const sub = link.dataset.sub;
-      showTab(tab);
-      act({ op: "tab", tab }, "none");
-      if (sub) {
-        showSub(sub);
-        act({ op: "sub", sub }, "none");
-      }
+      showSub(sub);
+      act({ op: "sub", sub }, "none");
     });
   }
 

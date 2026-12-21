@@ -5,8 +5,9 @@
 var Migrate = (function () {
   "use strict";
 
-  var VERSION = 2;   // the level-based format; anything below it counts copies
+  var VERSION = 3;   // per-variant settings; below it the file held one variant
   var SLOTS = Catalog.SLOTS;
+  var WEAPON = Catalog.variant("weapon");
 
   // Before levels existed a target counted copies, and the weapon held at most
   // two of most bonuses and one of the ones that do not stack.
@@ -23,8 +24,8 @@ var Migrate = (function () {
   // is not a target that could be met, so it would only be reported as
   // impossible.
   function levelsOf(name, copies) {
-    var top = Catalog.TOPS[name];
-    var ceiling = Catalog.CAPS[name];
+    var top = WEAPON.tops[name];
+    var ceiling = WEAPON.caps[name];
     if (!top || !ceiling) return 0;
     var held = Math.min(Math.max(0, copies), oldMax(name));
     return Math.min(held * top, ceiling);
@@ -64,7 +65,7 @@ var Migrate = (function () {
     var out = {};
     if (!map || typeof map !== "object") return out;
     for (var name in map) {
-      if (Catalog.CAPS[name] === undefined) continue;
+      if (WEAPON.caps[name] === undefined) continue;
       out[name] = target(map[name], name);
     }
     return out;
@@ -74,8 +75,8 @@ var Migrate = (function () {
   // level it rolls. It is an object holding the name and the level now.
   function slot(held) {
     if (!held) return null;
-    if (typeof held === "string") return Catalog.slot(held);
-    return Catalog.slot(held.name, held.level);
+    if (typeof held === "string") return WEAPON.slot(held);
+    return WEAPON.slot(held.name, held.level);
   }
 
   // The list itself was called "effects" before it was called "bonuses".
@@ -103,7 +104,7 @@ var Migrate = (function () {
   // augment slot holding a name and a level instead of a bare name, and a target
   // asking for more copies than the old model ever allowed.
   function countsCopies(raw) {
-    if (Number(raw.version) >= VERSION) return false;
+    if (Number(raw.version) >= 2) return false;
     var augments = raw.data && Array.isArray(raw.data.augments) ? raw.data.augments : [];
     for (var i = 0; i < augments.length; i++) {
       var held = augments[i] && (augments[i].bonuses || augments[i].effects);
@@ -119,7 +120,7 @@ var Migrate = (function () {
       var map = maps[m];
       if (!map || typeof map !== "object") continue;
       for (var name in map) {
-        if (Catalog.CAPS[name] === undefined) continue;
+        if (WEAPON.caps[name] === undefined) continue;
         var text = String(map[name]);
         var n = Number(text.replace(/[^0-9]/g, ""));
         if (isFinite(n) && n > oldMax(name)) return false;
@@ -131,15 +132,27 @@ var Migrate = (function () {
   // A whole configuration, old shape in and current shape out.
   function config(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-    var out = { ...raw, version: VERSION };
-    if (!countsCopies(raw)) return out;
-    if (out.ui && typeof out.ui === "object") {
-      out.ui = { ...out.ui, targets: targets(out.ui.targets), presets: presets(out.ui.presets) };
+    // Already per-variant, so there is nothing left to rewrite.
+    if (raw.data && raw.data.variants && typeof raw.data.variants === "object") {
+      return { ...raw, version: VERSION };
     }
-    if (out.data && typeof out.data === "object" && Array.isArray(out.data.augments)) {
-      out.data = { ...out.data, augments: out.data.augments.map(augment) };
+    // A file from before variants existed held one inventory, which was the
+    // weapon's, and one set of settings, which were the weapon's too.
+    var held = { ui: raw.ui, data: raw.data };
+    if (countsCopies(raw)) {
+      if (held.ui && typeof held.ui === "object") {
+        held.ui = { ...held.ui, targets: targets(held.ui.targets), presets: presets(held.ui.presets) };
+      }
+      if (held.data && typeof held.data === "object" && Array.isArray(held.data.augments)) {
+        held.data = { ...held.data, augments: held.data.augments.map(augment) };
+      }
     }
-    return out;
+    var ui = held.ui && typeof held.ui === "object" ? held.ui : {};
+    return {
+      version: VERSION,
+      ui: { sub: ui.sub },
+      data: { variants: { weapon: held } }
+    };
   }
 
   return { VERSION: VERSION, config: config };

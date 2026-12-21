@@ -6,9 +6,9 @@ let presetEditing = null;
 // group, which is what makes a column of combinations readable. Every bonus sits
 // on exactly one of the two rows, so adding them up gives the held total.
 function comboKey(row) {
-  const key = new Array(Catalog.BONUSES.length).fill(0);
-  for (const bonus of row.wanted) key[Catalog.ORDER[bonus.name]] += bonus.level;
-  for (const bonus of row.plus) key[Catalog.ORDER[bonus.name]] += bonus.level;
+  const key = new Array(currentVariant().bonuses.length).fill(0);
+  for (const bonus of row.wanted) key[currentVariant().order[bonus.name]] += bonus.level;
+  for (const bonus of row.plus) key[currentVariant().order[bonus.name]] += bonus.level;
   return key;
 }
 
@@ -29,83 +29,80 @@ function paintResults() {
   const count = found.rows.length;
   const pages = Math.max(1, Math.ceil(count / view.pageSize));
   const page = view.page;
-  // The heading above says Output Results, so these lines only report the search.
-  // Each one opens with a verb, so the list reads as what happened rather than as
-  // a set of labels. A line that names a control elsewhere on the page carries a
-  // link to it instead of the name in quotes, so the reference can be followed.
-  const lines = [];
+  // The heading above says Output Results, so this only reports the search. It is
+  // one line rather than a list, because the parts are one report: what was found,
+  // what was left out of it, and whether it is still current. A reference to a
+  // control elsewhere on the page is a link rather than a name in quotes, so it
+  // can be followed.
+  const sentences = [];
+  const say = (tokens) => sentences.push(tokens);
+
   if (found.short) {
     let line = "Found too few augments to choose from";
     if (found.available != null) {
       line += ": " + found.available + (found.available === 1 ? " augment" : " augments") + " available";
       if (found.pick != null) line += ", but " + found.pick + " are needed";
     }
-    lines.push([line + "."]);
+    say([line + "."]);
     if (found.excluded && !found.usedExcluded) {
-      lines.push(["Left out " + found.excluded + (found.excluded === 1 ? " excluded augment" : " excluded augments") +
+      say(["Left out " + found.excluded + (found.excluded === 1 ? " excluded augment" : " excluded augments") +
         ", which the search skips."]);
     }
   } else if (found.met) {
     const total = found.total != null ? found.total : count;
-    // The first pass keeps sets that fit the allowances, which is not the same as
-    // meeting every target: an allowance lets some misses through. A surplus entry
-    // above the target's floor is not a miss, so only entries outside their range
-    // count here.
+    // The first pass keeps sets that stay inside the three unmet limits, which is
+    // not the same as meeting every target: a limit lets some misses through. A
+    // surplus entry above the target's floor is not a miss, so only entries
+    // outside their range count here.
     const loose = found.rows.some((row) => row.minus.length || row.outside);
-    if (total === 1) {
-      lines.push([loose ? "Found one set that fits the allowances."
-        : "Found one set that meets every target."]);
-    } else {
-      lines.push(["Found " + total.toLocaleString() + (loose ? " sets that fit the allowances." : " sets that meet every target.")]);
-    }
+    const sets = total === 1 ? "one set" : total.toLocaleString() + " sets";
+    say(["Found " + sets + (loose ? ", allowing unmet targets." : " that meet every target.")]);
     // Say why the list is shorter than the count, and nothing when it is not.
     if (total > count) {
-      lines.push(["Kept the best " + count.toLocaleString() + " of them (too many results)."]);
-    } else if (total > view.pageSize) {
-      lines.push(["Showing " + view.pageSize + " per page."]);
+      say(["Kept the best " + count.toLocaleString() + "."]);
     }
-    // A target no set could reach is worth naming even when an allowance let a
-    // set through without it, so this note follows the result rather than
-    // replacing it.
-    if (found.impossible && found.impossible.length) {
-      for (const row of found.impossible) {
-        lines.push([impossibleLine(row)]);
-      }
-    }
+    // A target no set could reach is worth naming even when a limit let a set
+    // through without it, so this note follows the result rather than replacing
+    // it.
+    for (const row of found.impossible || []) say([impossibleLine(row)]);
   } else if (count) {
-    lines.push(["Found nothing that fits the allowances, so the closest sets are shown."]);
-    // Count entries rather than levels: "1 entry missing" says what to go and
-    // find, where "4 levels missing" leaves the reader adding up numerals.
+    say(["Found nothing that meets the targets, so the closest sets are shown."]);
+    // Count bonus entries rather than levels: "1 bonus entry missing" says what
+    // to go and find, where "4 levels missing" leaves the reader adding up
+    // numerals.
     const best = found.rows[0];
     const short = [];
     if (best.minus.length) {
-      short.push(best.minus.length + (best.minus.length === 1 ? " entry missing" : " entries missing"));
+      short.push(best.minus.length + (best.minus.length === 1 ? " bonus entry missing" : " bonus entries missing"));
     }
     if (best.outside) {
-      short.push(best.outside + (best.outside === 1 ? " unwanted entry" : " unwanted entries"));
+      short.push(best.outside + (best.outside === 1 ? " unwanted bonus entry" : " unwanted bonus entries"));
     }
-    lines.push([short.length ? "Best result: " + short.join(", ") + "." : "Best result: nothing missing."]);
+    say([short.length ? "Best result: " + short.join(", ") + "." : "Best result: nothing missing."]);
   } else if (found.impossible && found.impossible.length) {
-    lines.push(["Found targets that can never be met"]);
-    for (const row of found.impossible) lines.push([impossibleLine(row)]);
+    say(["Found targets that can never be met."]);
+    for (const row of found.impossible) say([impossibleLine(row)]);
   } else {
-    lines.push(["Found nothing. No set of augments comes close to these targets."]);
+    say(["Found nothing. No set of augments comes close to these targets."]);
   }
   if (view.stale) {
-    lines.push([
+    say([
       "Marked these results out of date, so press ",
       { jump: "Calculate", to: () => $("calc").click() },
       " to refresh them."
     ]);
   }
-  $("resultTitle").replaceChildren(...lines.map((parts) => {
-    const li = document.createElement("li");
-    for (const part of parts) {
-      if (typeof part === "string") li.append(document.createTextNode(part));
-      else goTo(li, part.jump, part.to);
+  // One line: the sentences are one report, so they run together separated by a
+  // space rather than being broken into a list of their own.
+  const line = document.createElement("li");
+  sentences.forEach((tokens, i) => {
+    if (i) line.append(document.createTextNode(" "));
+    for (const token of tokens) {
+      if (typeof token === "string") line.append(document.createTextNode(token));
+      else goTo(line, token.jump, token.to);
     }
-    return li;
-  }));
+  });
+  $("resultTitle").replaceChildren(line);
 
   // Build a row for every match, sort the whole set, then keep the page. Sorting
   // after slicing would only reorder the visible page, so a sort would not hold
@@ -204,8 +201,8 @@ function bonusPicker(bonus, effectCell, countCell) {
   // entries it takes to reach it. Both follow the target rather than the level, so
   // "No" and "Any" are described too.
   const paintEffect = (level) => {
-    effectCell.textContent = level ? Catalog.effect(bonus.name, level) : "";
-    countCell.textContent = Catalog.bonusCount(bonus.target, Catalog.TOPS[bonus.name], bonus.max);
+    effectCell.textContent = level ? currentVariant().effect(bonus.name, level) : "";
+    countCell.textContent = Catalog.bonusCount(bonus.target, currentVariant().tops[bonus.name], bonus.max);
   };
 
   const down = document.createElement("button");
@@ -262,7 +259,7 @@ function bonusPicker(bonus, effectCell, countCell) {
     else delete sel.dataset.q;
     // Say what the target level is worth, so the row reads without the game's
     // table beside it.
-    sel.title = numeric ? Catalog.effect(bonus.name, level) : "";
+    sel.title = numeric ? currentVariant().effect(bonus.name, level) : "";
     opSel.value = op === null ? ">=" : op;
     opSel.classList.toggle("muted", !numeric);
     opSel.disabled = !numeric;
@@ -298,6 +295,18 @@ function bonusPicker(bonus, effectCell, countCell) {
 function paintBonusPicker() {
   const body = $("bonusRows");
   body.innerHTML = "";
+  // A variant whose bonuses are not known yet has nothing to target. Saying so
+  // is better than an empty table that looks like a loading failure.
+  if (!view.ui.targets.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 4;
+    td.className = "footnote";
+    td.textContent = "No bonuses are known for " + currentVariant().name + " augments yet.";
+    tr.append(td);
+    body.append(tr);
+    return;
+  }
   for (const bonus of view.ui.targets) {
     const tr = document.createElement("tr");
     const name = document.createElement("td");

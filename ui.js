@@ -5,8 +5,14 @@ let pendingOp;
 let toastTimer;
 
 const $ = (id) => document.getElementById(id);
-const TABS = ["augments", "calculator"];
-const SUBS = ["inventory", "stats"];
+const TABS = Catalog.VARIANTS.map((row) => row.id);
+const SUBS = Store.SUBS;
+
+// The variant whose settings and inventory are on screen. Everything that reads
+// catalog data goes through this, so five bonus lists can share one page.
+function currentVariant() {
+  return Catalog.variant(view.ui.variant);
+}
 
 // One bonus at a level, drawn as a chip: the name in the bonus's own color and
 // the level in its quality color. A bonus without a level is just the name.
@@ -65,7 +71,7 @@ function bonusLines(parent, list) {
 // One effect entry: the bonus name and what it is worth. A shortfall is not held,
 // so it is named but not priced, which would claim a bonus the set lacks.
 function effectEntry(line, bonus, sign, held) {
-  const text = held ? Catalog.effect(bonus.name, bonus.level) : "";
+  const text = held ? currentVariant().effect(bonus.name, bonus.level) : "";
   if (sign) line.append(document.createTextNode(sign + " "));
   // A held bonus leaves the level out, because the column beside it shows it; a
   // shortfall has no effect to carry, so it keeps the level saying how much is
@@ -99,7 +105,7 @@ function totals(parent, row) {
   const parts = [];
   for (const bonus of row.plus) parts.push({ bonus, sign: "+", kind: "plus" });
   for (const bonus of row.minus) parts.push({ bonus, sign: "\u2212", kind: "minus" });
-  parts.sort((a, b) => Catalog.ORDER[a.bonus.name] - Catalog.ORDER[b.bonus.name]);
+  parts.sort((a, b) => currentVariant().order[a.bonus.name] - currentVariant().order[b.bonus.name]);
   for (const part of parts) {
     const entry = document.createElement("div");
     entry.className = "entry";
@@ -173,17 +179,20 @@ function notify(text, isError) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
 
+// The top row picks the variant, and the panes below it belong to whichever
+// variant is in view rather than to the row. So a tab only marks itself: there
+// is no pane of its own to reveal.
 function showTab(name) {
-  if (!TABS.includes(name)) name = "augments";
+  if (!TABS.includes(name)) name = TABS[0];
   for (const tab of TABS) {
     const label = tab[0].toUpperCase() + tab.slice(1);
-    $("tab-" + tab).hidden = tab !== name;
     $("tabBtn" + label).setAttribute("aria-selected", tab === name ? "true" : "false");
   }
 }
 
-// The Augments tab holds two panes behind a second row of tabs, named the same
-// way as the top-level tabs so one id convention covers both rows.
+// The second row of tabs is shared by every variant: the same three panes,
+// drawn from whichever variant is in view. So the sub-tabs are named the same
+// way as the top-level tabs, and one id convention covers both rows.
 function showSub(name) {
   if (!SUBS.includes(name)) name = "inventory";
   for (const sub of SUBS) {
