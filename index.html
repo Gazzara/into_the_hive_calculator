@@ -28,7 +28,10 @@
   <div id="tab-calculator" hidden>
   <section class="block">
     <h2>Augments Calculator</h2>
-    <h2>Targets</h2>
+    <ul class="hint">
+      <li>Add your augments in the <a href="#" class="jump" data-jump="augments" data-sub="inventory">Augments - Inventory</a> tab first, then pick targets here to see which sets meet them.</li>
+    </ul>
+    <h2 class="divided">Input Targets</h2>
     <div class="controls presets below">
       <label class="inline">Preset
         <span class="field">
@@ -49,15 +52,15 @@
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="Wanted bonuses the set may still be missing">Unmet Includes</span>
+        <span class="tip" data-tip="How many wanted entries the set may still be short of">Unmet Includes</span>
         <span class="stepper">
           <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
-          <input id="allowInclude" type="number" min="0" value="0">
+          <input id="allowInclude" type="number" min="0" value="1">
           <button type="button" id="allowIncludeUp" class="arrow" aria-label="More unmet includes"></button>
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="Bonuses marked No the set may still contain">Unmet Excludes</span>
+        <span class="tip" data-tip="How many entries marked &quot;No&quot; the set may still contain">Unmet Excludes</span>
         <span class="stepper">
           <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
           <input id="allowExclude" type="number" min="0" value="0">
@@ -65,17 +68,17 @@
         </span>
       </span>
       <span class="inline">
-        <span class="tip" data-tip="Copies beyond an exact target the set may still hold">Allow Overflow</span>
+        <span class="tip" data-tip="How many extra entries are allowed">Totally Wasted</span>
         <span class="stepper">
-          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Less overflow"></button>
+          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Fewer totally wasted entries"></button>
           <input id="allowOverflow" type="number" min="0" value="0">
-          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More overflow"></button>
+          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More totally wasted entries"></button>
         </span>
       </span>
       <button type="button" id="resetTargets" class="push">Reset</button>
     </div>
-    <table class="fit">
-      <thead><tr><th>Bonus</th><th>Target</th></tr></thead>
+    <table class="fit" id="bonusTable">
+      <thead><tr><th>Bonus</th><th>Target</th><th class="count">Entry</th><th>Effect</th></tr></thead>
       <tbody id="bonusRows"></tbody>
     </table>
     <div class="controls">
@@ -88,39 +91,53 @@
       </label>
     </div>
     <div class="results">
-      <h2 id="resultTitle">Results</h2>
+      <h2>Output Results</h2>
+      <ul class="status" id="resultTitle"></ul>
       <table id="resultsTable">
         <thead>
-          <tr><th>Augments</th><th>Discrepancy</th><th>Bonuses</th><th>Pieces</th></tr>
+          <tr><th>Augments</th><th>Total Bonuses</th><th>Total Effects</th></tr>
         </thead>
         <tbody id="results"></tbody>
       </table>
       <div class="pager" id="resultPager" hidden>
-        <button type="button" id="pagerPrev" aria-label="Previous page">Previous</button>
-        <span id="pagerLabel"></span>
-        <button type="button" id="pagerNext" aria-label="Next page">Next</button>
+        <button type="button" id="resultPagerPrev" aria-label="Previous page">Previous</button>
+        <span id="resultPagerLabel"></span>
+        <button type="button" id="resultPagerNext" aria-label="Next page">Next</button>
       </div>
     </div>
   </section>
   </div>
   <div id="tab-augments">
+  <nav class="subtabs">
+    <button type="button" id="subBtnInventory" aria-selected="true">Inventory</button>
+    <button type="button" id="subBtnStats" aria-selected="false">Stats</button>
+  </nav>
+  <div id="sub-inventory">
   <section class="block">
     <h2>Augments Inventory</h2>
+    <ul class="hint">
+      <li>Keep track of your augments here.</li>
+      <li>Anything ticked as excluded gets skipped by the <a href="#" class="jump" data-jump="calculator">Calculator</a>. e.g. you can tick an augment after it is already in a weapon.</li>
+      <li>Notes are yours, you may type anything in it. e.g. you can enter the weapon name the augment is in.</li>
+    </ul>
     <table class="aug">
-      <thead><tr><th></th><th>Exclude</th><th>Bonus</th><th>Bonus</th><th>Bonus</th><th>Note</th><th></th></tr></thead>
+      <thead><tr><th></th><th>Exclude</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Note</th><th></th></tr></thead>
       <tbody id="augments"></tbody>
     </table>
     <p class="controls after">
       <button id="addAugment" type="button">Add Augment</button>
     </p>
   </section>
+  </div>
+  <div id="sub-stats" hidden>
   <section class="block">
     <h2>Augments Stats</h2>
     <table class="fit" id="augmentStatsTable">
-      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Bonus</th><th>Bonus</th><th>Bonus</th><th>#</th></tr></thead>
+      <thead><tr><th class="occ">Occurrences</th><th class="occ">(excluded)</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>#</th></tr></thead>
       <tbody id="augmentStats"></tbody>
     </table>
   </section>
+  </div>
   </div>
 <dialog id="presetDialog">
   <h2>Preset</h2>
@@ -135,6 +152,7 @@
 </dialog>
 </main>
 <script src="catalog.js"></script>
+<script src="migrate.js"></script>
 <script src="search.js"></script>
 <script src="store.js"></script>
 <script src="ui.js"></script>

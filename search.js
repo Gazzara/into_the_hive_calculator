@@ -2,7 +2,7 @@
 var Search = (function () {
   "use strict";
 
-  var LIMIT = 400;   // best matches kept in memory; more than a few pages of them
+  var LIMIT = 500;   // best matches kept in memory, which is ten pages of them
   var BONUSES = Catalog.BONUSES;
   var ORDER = Catalog.ORDER;
   var SPAN = BONUSES.length;
@@ -25,8 +25,8 @@ var Search = (function () {
     return a < b ? -1 : a > b ? 1 : 0;
   }
 
-  // Every target is a range of acceptable copy counts. "No" sends the copies it
-  // rejects to Unmet Excludes; everything else sends them to Allow Overflow.
+  // Every target is a range of acceptable total levels. "No" sends the levels it
+  // rejects to Unmet Excludes; everything else sends them to Totally Wasted.
   //   no   0..0    any  0..cap   >=N  N..cap   =N  N..N   <=N  0..N
   function parseTarget(value, cap) {
     var text = String(value == null ? "any" : value);
@@ -39,43 +39,35 @@ var Search = (function () {
     return [0, cap, 1, cap];
   }
 
-  // Per bonus in canonical order: lowest, highest, rejected bucket, cap.
-  // A bound above the cap can never be reached, so it is clamped down to the cap.
+  // Per bonus in canonical order: lowest, highest, rejected bucket, cap, and the
+  // fewest entries that can fill it, which is the floor the result table signs
+  // against. A bound above the cap can never be reached, so it is clamped down.
   function plan(targets) {
     var rows = [];
     for (var i = 0; i < BONUSES.length; i++) {
-      rows.push(parseTarget(targets[BONUSES[i].name], BONUSES[i].max));
+      var target = targets[BONUSES[i].name];
+      var row = parseTarget(target, BONUSES[i].max);
+      row.push(Catalog.entryRange(target, BONUSES[i].top, BONUSES[i].max)[0]);
+      rows.push(row);
     }
     return rows;
   }
 
-  // Sort the copies held of one bonus into the three problems each allowance governs.
-  //   short     copies missing from the bottom of the range   -> Unmet Includes
-  //   unwanted  copies past a No                              -> Unmet Excludes
-  //   overflow  copies past the top of any other range        -> Allow Overflow
-  // Every copy lands in exactly one bucket, so the three add up to the copies held.
+  // Sort the levels held of one bonus into the three problems each allowance
+  // governs.
+  //   short     levels missing from the bottom of the range   -> Unmet Includes
+  //   unwanted  levels past a No                              -> Unmet Excludes
+  //   overflow  levels past the top of any other range        -> Totally Wasted
+  // Every level lands in exactly one bucket, so the three add up to the levels held.
   function split(slot, have) {
     var short = have < slot[0] ? slot[0] - have : 0;
     var above = have > slot[1] ? have - slot[1] : 0;
     return slot[2] === 0 ? [short, above, 0] : [short, 0, above];
   }
 
-  // How one further copy shifts each bucket, indexed by the count held before adding it.
-  function shifts(slots) {
-    var rows = [];
-    for (var i = 0; i < slots.length; i++) {
-      var slot = slots[i];
-      var row = [];
-      for (var have = 0; have <= slot[3]; have++) {
-        var before = split(slot, have);
-        var after = split(slot, have + 1);
-        row.push([after[0] - before[0], after[1] - before[1], after[2] - before[2]]);
-      }
-      rows.push(row);
-    }
-    return rows;
-  }
-
+  // The three allowances are counted once per bonus that is affected, not once
+  // per level: "one unmet include" means one bonus the set is short of, however
+  // many levels short of it the set happens to be.
   function tally(counts, slots) {
     var short = 0;
     var unwanted = 0;
@@ -83,9 +75,10 @@ var Search = (function () {
     var disc = [];
     for (var i = 0; i < slots.length; i++) {
       var gap = split(slots[i], counts[i]);
-      short += gap[0];
-      unwanted += gap[1];
-      overflow += gap[2];
+      // A bonus counts once towards an allowance, no matter how far off it is.
+      if (gap[0]) short += 1;
+      if (gap[1]) unwanted += 1;
+      if (gap[2]) overflow += 1;
       for (var s = 0; s < gap[0]; s++) disc.push([i, 0]);
       for (var u = 0; u < gap[1] + gap[2]; u++) disc.push([i, 1]);
     }
@@ -95,8 +88,10 @@ var Search = (function () {
   function knownOf(aug) {
     var out = [];
     for (var i = 0; i < aug.bonuses.length; i++) {
-      var name = aug.bonuses[i];
-      if (ORDER[name] !== undefined) out.push(name);
+      var slot = aug.bonuses[i];
+      if (slot && ORDER[slot.name] !== undefined) {
+        out.push({ name: slot.name, level: slot.level });
+      }
     }
     return out;
   }
@@ -104,29 +99,65 @@ var Search = (function () {
   // Everything the page needs to draw one result row.
   function describe(combo, slots, data) {
     var counts = new Array(SPAN).fill(0);
+    // The levels the augments carry, in the order they were added, so a total
+    // built from several can show its parts beside it. Levels past the ceiling are
+    // listed too: the bracket reports what the augments hold, the total beside it
+    // is what the weapon shows.
+    var parts = [];
+    for (var i = 0; i < SPAN; i++) parts.push([]);
     for (var k = 0; k < combo.length; k++) {
       var held = data[combo[k]].bonuses;
       for (var e = 0; e < held.length; e++) {
-        var at = ORDER[held[e]];
-        if (at !== undefined) counts[at] += 1;
+        var slot = held[e];
+        if (!slot) continue;
+        var at = ORDER[slot.name];
+        if (at === undefined) continue;
+        parts[at].push(slot.level);
+        counts[at] = Math.min(counts[at] + slot.level, BONUSES[at].max);
       }
     }
+    // Two rows rather than one: the bonuses that answer a target go on the small
+    // bottom row unsigned, and everything carrying a sign goes on the top one.
+    // Each bonus lands on exactly one of them, so it is never reported twice.
+    // The sign follows the entries held against the floor of the target's range,
+    // the number the Entry column opens with: above the floor is a surplus and
+    // takes a plus, below it is a shortfall and takes a minus, and only a set
+    // sitting exactly on the floor is answering the target. A ceiling opens at
+    // zero, so holding none answers it and anything held is a surplus.
+    // `outside` counts bonuses that are wrong rather than merely extra, which is
+    // what the allowances govern and what the wording above the table reports.
     var plus = [];
     var minus = [];
-    var rest = [];
     var wanted = [];
+    var outside = 0;
     for (var index = 0; index < slots.length; index++) {
       var name = BONUSES[index].name;
       var have = counts[index];
+      var made = parts[index];
+      var cap = BONUSES[index].max;
+      // Each level either fits under the ceiling or is cut by it. The remainder
+      // of a level that straddles the ceiling is the partly wasted part; a level
+      // entirely above it is wasted outright and gets no remark of its own.
+      var room = cap;
+      var partial = 0;
+      for (var m = 0; m < made.length; m++) {
+        var level = made[m];
+        if (level <= 0) continue;
+        if (room <= 0) break;
+        if (level > room) partial += level - room;
+        room -= level;
+      }
       var gap = split(slots[index], have);
-      if (gap[0]) minus.push({ name: name, n: gap[0] });
-      if (gap[1] || gap[2]) plus.push({ name: name, n: gap[1] + gap[2] });
-      if (!have) continue;
-      // Only the copies that answer a floor belong on the small bottom row. An
-      // "Any" or "≤" target has no floor, so all of its copies go on the top row.
-      var met = Math.min(have, slots[index][0]);
-      if (met) wanted.push({ name: name, n: met });
-      if (have - met) rest.push({ name: name, n: have - met });
+      if (gap[1] || gap[2]) outside += 1;
+      if (gap[0]) {
+        minus.push({ name: name, level: gap[0], parts: [], partial: 0 });
+      } else if (!have) {
+        continue;
+      } else if (gap[1] || gap[2] || made.length > slots[index][4]) {
+        plus.push({ name: name, level: have, parts: made, partial: partial });
+      } else {
+        wanted.push({ name: name, level: have, parts: made, partial: partial });
+      }
     }
     var pieces = [];
     for (var c = 0; c < combo.length; c++) {
@@ -137,19 +168,18 @@ var Search = (function () {
       });
     }
     return {
-      order: pieces.map(function (piece) { return { n: piece.n, excluded: piece.excluded }; }),
       plus: plus,
       minus: minus,
-      rest: rest,
       wanted: wanted,
+      outside: outside,
       pieces: pieces
     };
   }
 
-  // Augments that may take part, each reduced to the bonus slots it fills.
-  // An augment with no bonus fills nothing, so it is left out rather than padding a set.
-  // Bonuses are kept as a sorted list with repeats, so an augment that lists the
-  // same bonus twice still counts twice.
+  // Augments that may take part, each reduced to the bonus levels it fills.
+  // An augment with no bonus fills nothing, so it is left out rather than padding
+  // a set. Bonuses are kept as a sorted list of [bonus, level] pairs, so an
+  // augment that lists the same bonus twice still adds both.
   function pool(augments, ignoreExcludes) {
     var picks = [];
     var excluded = 0;
@@ -157,10 +187,12 @@ var Search = (function () {
       var aug = augments[i];
       var held = [];
       for (var e = 0; e < aug.bonuses.length; e++) {
-        var at = ORDER[aug.bonuses[e]];
-        if (at !== undefined) held.push(at);
+        var slot = aug.bonuses[e];
+        if (!slot) continue;
+        var at = ORDER[slot.name];
+        if (at !== undefined) held.push([at, slot.level]);
       }
-      held.sort(function (a, b) { return a - b; });
+      held.sort(function (a, b) { return a[0] - b[0]; });
       if (aug.excluded) {
         excluded += 1;
         if (!ignoreExcludes) continue;
@@ -171,7 +203,7 @@ var Search = (function () {
     return { picks: picks, excluded: excluded };
   }
 
-  // The most copies of each bonus that `pick` augments could supply between them.
+  // The most levels of each bonus that `pick` augments could supply between them.
   // A target above this can never be filled, which is worth saying outright.
   function ceiling(picks, slots, pick) {
     var per = [];
@@ -180,9 +212,11 @@ var Search = (function () {
       var seen = {};
       var held = picks[k].bonuses;
       for (var h = 0; h < held.length; h++) {
-        seen[held[h]] = (seen[held[h]] || 0) + 1;
+        var index = held[h][0];
+        // Levels past the cap are wasted, so one augment's share stops there too.
+        seen[index] = Math.min((seen[index] || 0) + held[h][1], slots[index][3]);
       }
-      for (var index in seen) per[index].push(seen[index]);
+      for (var at in seen) per[at].push(seen[at]);
     }
     var rows = [];
     for (var s = 0; s < slots.length; s++) {
@@ -191,14 +225,39 @@ var Search = (function () {
       var sizes = per[s].slice().sort(function (a, b) { return b - a; });
       var best = 0;
       for (var n = 0; n < Math.min(pick, sizes.length); n++) best += sizes[n];
-      if (need > best) rows.push({ name: BONUSES[s].name, need: need, most: best });
+      var most = Math.min(best, slots[s][3]);
+      if (need > most) {
+        rows.push({ name: BONUSES[s].name, need: need, most: most, cap: slots[s][3] });
+      }
     }
     return rows;
   }
 
-  // The LIMIT best keys seen so far, held in a heap whose root is the worst of
-  // them. That makes a candidate that cannot make the cut a single comparison,
-  // with no sort. Keys are unique because the set itself is their last field.
+  // The most missing bonuses one augment could ever answer, used as the walk's
+  // optimistic bound. A bonus is answered the moment its floor is reached, so an
+  // augment carrying any of it can answer one. Assuming the bonus is still empty
+  // can only overstate the gain, which only makes the walk less eager to prune.
+  function reachOf(row, slots) {
+    var total = 0;
+    for (var e = 0; e < row.bonuses.length; e++) {
+      var index = row.bonuses[e][0];
+      if (row.bonuses[e][1] > 0 && slots[index][0] > 0) total += 1;
+    }
+    return total;
+  }
+
+  // reachOf for the best candidate at or after each position, so the walk can
+  // bound everything still reachable in one lookup.
+  function reaches(picks, slots) {
+    var out = new Array(picks.length + 1).fill(0);
+    for (var k = picks.length - 1; k >= 0; k--) {
+      out[k] = Math.max(out[k + 1], reachOf(picks[k], slots));
+    }
+    return out;
+  }
+
+  // The LIMIT best keys seen so far, in a heap whose root is the worst of them, so
+  // a candidate that cannot make the cut costs one comparison and no sort.
   function Best(limit) {
     this.limit = limit || LIMIT;
     this.rows = [];
@@ -260,8 +319,7 @@ var Search = (function () {
     var pick = setup.pick;
     var picks = setup.picks;
     var slots = setup.slots;
-    var shift = setup.shift;
-    var stop = setup.stop;
+    var reach = setup.reach;
     var counts = setup.counts;
     var combo = [];
     var size = picks.length;
@@ -282,28 +340,45 @@ var Search = (function () {
         var gain = 0, extra = 0, over = 0;
         var first = wanted;
         var idle = rest;
+        var undo = [];
         for (var e = 0; e < held.length; e++) {
-          var index = held[e];
+          var index = held[e][0];
+          var cap = slots[index][3];
           if (counts[index] === 0) {
-            if (slots[index][0] === 0 && slots[index][3] > 0) idle += 1;
+            if (slots[index][0] === 0 && cap > 0) idle += 1;
             else first += 1;
           }
-          var step = shift[index][Math.min(counts[index], stop[index])];
-          gain -= step[0];
-          extra += step[1];
-          over += step[2];
-          counts[index] += 1;
+          var before = split(slots[index], counts[index]);
+          // Levels past the cap are wasted, so the total stops climbing there.
+          // The clamp is why the old count is saved rather than subtracted back.
+          undo.push(counts[index]);
+          counts[index] = Math.min(counts[index] + held[e][1], cap);
+          var after = split(slots[index], counts[index]);
+          // A bonus stops being missing when its floor is first reached, and only
+          // then, so this counts the bonuses answered rather than the levels.
+          if (before[0] && !after[0]) gain += 1;
+          // The allowances count bonuses, not levels. A bonus starts counting
+          // towards one when it first falls outside its range, and stays one
+          // however much further it drifts, so these test emptiness rather than
+          // the size of the gap.
+          if (!before[1] && after[1]) extra += 1;
+          if (!before[2] && after[2]) over += 1;
         }
         var miss = missing - gain;
         var bad = unwanted + extra;
         var waste = overflow + over;
-        // Each augment still to come can answer at most one copy per bonus slot it fills.
-        if (bad <= allowEx && waste <= allowOver && miss - 3 * room <= allowIn) {
+        // Every augment still to come can answer at most its own best-case share
+        // of the floor, so this is the most the rest of the branch could recover.
+        if (bad <= allowEx && waste <= allowOver && miss - room * reach[k + 1] <= allowIn) {
           combo.push(row.index);
           walk(k + 1, depth + 1, miss, bad, waste, skips + (row.excluded ? 1 : 0), idle, first);
           combo.pop();
         }
-        for (var back = 0; back < held.length; back++) counts[held[back]] -= 1;
+        // Undo in reverse, because one augment can list the same bonus twice and
+        // the saved counts for those two slots are not independent.
+        for (var back = held.length - 1; back >= 0; back--) {
+          counts[held[back][0]] = undo[back];
+        }
       }
     }
 
@@ -352,19 +427,20 @@ var Search = (function () {
       usedExcluded: !!opts.ignoreExcludes,
       impossible: ceiling(picks, slots, pick)
     };
-    var none = { ...head, met: false, short: false, gap: null, total: 0, rows: [] };
+    var none = { ...head, met: false, short: false, total: 0, rows: [] };
 
     if (picks.length < pick) return { ...none, short: true };
 
+    // The allowances count bonuses, so the walk counts bonuses too: how many carry
+    // a floor, not how many levels those floors add up to.
     var needTotal = 0;
-    for (var i = 0; i < slots.length; i++) if (slots[i][0]) needTotal += slots[i][0];
+    for (var i = 0; i < slots.length; i++) if (slots[i][0]) needTotal += 1;
 
     var setup = {
       pick: pick,
       picks: picks,
       slots: slots,
-      shift: shifts(slots),
-      stop: slots.map(function (slot) { return slot[3]; }),
+      reach: reaches(picks, slots),
       counts: new Array(SPAN).fill(0),
       needTotal: needTotal,
       allowInclude: allowIn,
@@ -388,15 +464,14 @@ var Search = (function () {
         ...head,
         met: true,
         short: false,
-        gap: null,
         total: total,
         rows: met.rows.map(function (row) { return describe(row[1][7], slots, data); })
       };
     }
 
-    if (!allowIn && !allowEx && !allowOver) return none;
-
     // Nothing fits, so look at everything and rank by how far short each set falls.
+    // The allowances only decide which sets fit; the closest sets are worth
+    // showing whatever they are, so this pass is never skipped.
     var near = new Best();
     setup.allowInclude = OPEN;
     setup.allowExclude = OPEN;
@@ -420,12 +495,10 @@ var Search = (function () {
     });
     near.trim();
 
-    var best = near.rows[0][1];
     return {
       ...head,
       met: false,
       short: false,
-      gap: { missing: best[0], unwanted: best[1], overflow: best[2] },
       total: 0,
       rows: near.rows.map(function (row) { return describe(row[1][7], slots, data); })
     };

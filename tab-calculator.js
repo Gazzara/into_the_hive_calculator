@@ -1,36 +1,111 @@
 // Targets, presets, and the result table.
 let presetEditing = null;
 
+// The bonuses a set totals, as one number per bonus in canonical order. Sorting
+// on this groups sets holding the same bonuses and orders the levels within a
+// group, which is what makes a column of combinations readable. Every bonus sits
+// on exactly one of the two rows, so adding them up gives the held total.
+function comboKey(row) {
+  const key = new Array(Catalog.BONUSES.length).fill(0);
+  for (const bonus of row.wanted) key[Catalog.ORDER[bonus.name]] += bonus.level;
+  for (const bonus of row.plus) key[Catalog.ORDER[bonus.name]] += bonus.level;
+  return key;
+}
+
+// One unreachable target, said plainly: what it asked for and what actually
+// limits it, whether that is the inventory or the weapon itself.
+function impossibleLine(row) {
+  const need = row.name + " " + Catalog.roman(row.need);
+  if (!row.most) return "Needed " + need + ", but no augment here supplies it.";
+  if (row.most < row.cap) {
+    return "Needed " + need + ", but these augments supply at most " + Catalog.roman(row.most) + ".";
+  }
+  return "Needed " + need + ", but a weapon tops out at " + Catalog.roman(row.cap) + ".";
+}
+
 function paintResults() {
   $("calc").classList.toggle("stale", view.stale);
   const found = view.results;
   const count = found.rows.length;
   const pages = Math.max(1, Math.ceil(count / view.pageSize));
   const page = view.page;
-  let title = "Results";
+  // The heading above says Output Results, so these lines only report the search.
+  // Each one opens with a verb, so the list reads as what happened rather than as
+  // a set of labels. A line that names a control elsewhere on the page carries a
+  // link to it instead of the name in quotes, so the reference can be followed.
+  const lines = [];
   if (found.short) {
-    title = "Not Enough Augments";
+    let line = "Found too few augments to choose from";
     if (found.available != null) {
-      title += " (" + found.available + " available";
-      if (found.pick != null) title += ", pick " + found.pick;
-      title += ")";
+      line += ": " + found.available + (found.available === 1 ? " augment" : " augments") + " available";
+      if (found.pick != null) line += ", but " + found.pick + " are needed";
     }
-    if (found.excluded && !found.usedExcluded) title += " \u00b7 " + found.excluded + " excluded";
-  } else if (found.impossible && found.impossible.length) {
-    title = "Impossible Targets";
+    lines.push([line + "."]);
+    if (found.excluded && !found.usedExcluded) {
+      lines.push(["Left out " + found.excluded + (found.excluded === 1 ? " excluded augment" : " excluded augments") +
+        ", which the search skips."]);
+    }
   } else if (found.met) {
     const total = found.total != null ? found.total : count;
-    title = "Meets Targets (" + total + (total > count ? ", showing best " + count : "") + ")";
+    // The first pass keeps sets that fit the allowances, which is not the same as
+    // meeting every target: an allowance lets some misses through. A surplus entry
+    // above the target's floor is not a miss, so only entries outside their range
+    // count here.
+    const loose = found.rows.some((row) => row.minus.length || row.outside);
+    if (total === 1) {
+      lines.push([loose ? "Found one set that fits the allowances."
+        : "Found one set that meets every target."]);
+    } else {
+      lines.push(["Found " + total.toLocaleString() + (loose ? " sets that fit the allowances." : " sets that meet every target.")]);
+    }
+    // Say why the list is shorter than the count, and nothing when it is not.
+    if (total > count) {
+      lines.push(["Kept the best " + count.toLocaleString() + " of them (too many results)."]);
+    } else if (total > view.pageSize) {
+      lines.push(["Showing " + view.pageSize + " per page."]);
+    }
+    // A target no set could reach is worth naming even when an allowance let a
+    // set through without it, so this note follows the result rather than
+    // replacing it.
+    if (found.impossible && found.impossible.length) {
+      for (const row of found.impossible) {
+        lines.push([impossibleLine(row)]);
+      }
+    }
   } else if (count) {
-    const gap = found.gap;
-    const bits = [];
-    if (gap.missing) bits.push("missing " + gap.missing);
-    if (gap.overflow) bits.push("overflow " + gap.overflow);
-    if (gap.unwanted) bits.push("unwanted " + gap.unwanted);
-    title = "Closest (" + count + ")" + (bits.length ? " \u00b7 " + bits.join(", ") : "");
-  } else title = "No Match";
-  if (view.stale) title += " \u00b7 Out of Date";
-  $("resultTitle").textContent = title;
+    lines.push(["Found nothing that fits the allowances, so the closest sets are shown."]);
+    // Count entries rather than levels: "1 entry missing" says what to go and
+    // find, where "4 levels missing" leaves the reader adding up numerals.
+    const best = found.rows[0];
+    const short = [];
+    if (best.minus.length) {
+      short.push(best.minus.length + (best.minus.length === 1 ? " entry missing" : " entries missing"));
+    }
+    if (best.outside) {
+      short.push(best.outside + (best.outside === 1 ? " unwanted entry" : " unwanted entries"));
+    }
+    lines.push([short.length ? "Best result: " + short.join(", ") + "." : "Best result: nothing missing."]);
+  } else if (found.impossible && found.impossible.length) {
+    lines.push(["Found targets that can never be met"]);
+    for (const row of found.impossible) lines.push([impossibleLine(row)]);
+  } else {
+    lines.push(["Found nothing. No set of augments comes close to these targets."]);
+  }
+  if (view.stale) {
+    lines.push([
+      "Marked these results out of date, so press ",
+      { jump: "Calculate", to: () => $("calc").click() },
+      " to refresh them."
+    ]);
+  }
+  $("resultTitle").replaceChildren(...lines.map((parts) => {
+    const li = document.createElement("li");
+    for (const part of parts) {
+      if (typeof part === "string") li.append(document.createTextNode(part));
+      else goTo(li, part.jump, part.to);
+    }
+    return li;
+  }));
 
   // Build a row for every match, sort the whole set, then keep the page. Sorting
   // after slicing would only reorder the visible page, so a sort would not hold
@@ -39,31 +114,50 @@ function paintResults() {
   body.innerHTML = "";
   const rows = found.rows.map((row) => {
     const tr = document.createElement("tr");
-    const ids = document.createElement("td");
-    ids.className = "ids";
-    ids.textContent = formatOrder(row.order);
-    const disc = document.createElement("td");
-    disc.className = "disc";
-    signs(disc, row.plus, "+", "plus");
-    signs(disc, row.minus, "\u2212", "minus");
-    const bonuses = document.createElement("td");
-    bonuses.className = "fxcol";
-    const rest = document.createElement("div");
-    items(rest, row.rest);
-    const wanted = document.createElement("div");
-    wanted.className = "picked";
-    items(wanted, row.wanted);
-    bonuses.append(rest, wanted);
+    // The augments column comes first and carries the number of each augment
+    // beside its bonuses, so a set reads as a list of pieces.
     const pieces = document.createElement("td");
+    pieces.className = "pieces";
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       const id = document.createElement("b");
       id.textContent = piece.excluded ? "(" + piece.n + ")" : String(piece.n);
       line.append(id, document.createTextNode("  "));
-      items(line, piece.bonuses.map((name) => ({ name })));
+      items(line, piece.bonuses);
       pieces.append(line);
     }
-    tr.append(ids, disc, bonuses, pieces);
+    const bonuses = document.createElement("td");
+    bonuses.className = "fxcol";
+    // The top row carries everything that is not answering a target, plus the
+    // bonuses the set misses or holds too much of. The bottom row is the levels
+    // that answer the targets themselves, so it carries no sign.
+    const signed = document.createElement("div");
+    const parts = totals(signed, row);
+    const wanted = document.createElement("div");
+    wanted.className = "picked";
+    bonusLines(wanted, row.wanted);
+    bonuses.append(signed, wanted);
+    // The effects column restates the same totals with what each is worth, so a
+    // reader who wants the numbers does not have to look them up. It keeps the
+    // same two rows, one line per entry, so each line reads across from the
+    // bonus beside it.
+    const effectCell = document.createElement("td");
+    effectCell.className = "effectcol";
+    const signedEffect = document.createElement("div");
+    effects(signedEffect, parts, true);
+    const wantedEffect = document.createElement("div");
+    wantedEffect.className = "picked";
+    effects(wantedEffect, row.wanted, false);
+    effectCell.append(signedEffect, wantedEffect);
+    // The bonuses column sorts by the combination itself rather than by its
+    // text: one number per bonus, in the canonical order, holding the level the
+    // set totals. Sets with the same bonuses then sit next to each other however
+    // the names happen to read. The effects column holds the same totals, so it
+    // sorts by the same key.
+    const key = JSON.stringify(comboKey(row));
+    bonuses.dataset.sort = key;
+    effectCell.dataset.sort = key;
+    tr.append(pieces, bonuses, effectCell);
     return tr;
   });
   // The search already returns its ranking, so that order is the tie-break.
@@ -72,18 +166,19 @@ function paintResults() {
   const shown = sortRows($("resultsTable"), rows).slice(start, start + view.pageSize);
   for (const row of shown) body.append(row);
   paintSortMarks($("resultsTable"));
-  paintPager(page, pages);
+  paintPager("resultPager", page, pages);
 }
 
-// A pager under the table, shown only when the results need more than one page.
-function paintPager(page, pages) {
+// A pager under a table, shown only when the list needs more than one page.
+function paintPager(id, page, pages) {
   const single = pages < 2;
-  $("resultPager").hidden = single;
-  // Both buttons are set every time, including when the pager is hidden, so a
-  // leftover disabled state from an earlier result set cannot survive.
-  $("pagerPrev").disabled = single || page <= 0;
-  $("pagerNext").disabled = single || page >= pages - 1;
-  $("pagerLabel").textContent = single ? "" : "Page " + (page + 1) + " of " + pages;
+  const box = $(id);
+  box.hidden = single;
+  // Every state is set each time, even while hidden, so a leftover disabled state
+  // from an earlier result set cannot survive.
+  $(id + "Prev").disabled = single || page <= 0;
+  $(id + "Next").disabled = single || page >= pages - 1;
+  $(id + "Label").textContent = single ? "" : "Page " + (page + 1) + " of " + pages;
 }
 
 // The steppers are plain buttons in the page; their − and + marks are drawn here
@@ -101,9 +196,17 @@ function paintSteppers() {
 // The comparator and the value are one joined control. The comparator shows a
 // word only while the value is a number; on No and Any it steps aside and the
 // value takes the whole width, so the row never changes size.
-function bonusPicker(bonus) {
+function bonusPicker(bonus, effectCell, countCell) {
   const picker = document.createElement("span");
   picker.className = "bonus";
+
+  // The previews beside the picker: what the target level is worth, and how many
+  // entries it takes to reach it. Both follow the target rather than the level, so
+  // "No" and "Any" are described too.
+  const paintEffect = (level) => {
+    effectCell.textContent = level ? Catalog.effect(bonus.name, level) : "";
+    countCell.textContent = Catalog.bonusCount(bonus.target, Catalog.TOPS[bonus.name], bonus.max);
+  };
 
   const down = document.createElement("button");
   down.type = "button";
@@ -131,6 +234,10 @@ function bonusPicker(bonus) {
     const opt = document.createElement("option");
     opt.value = value;
     opt.textContent = Catalog.label(value);
+    // The numeral carries its quality color in the open list as well as in the
+    // closed box, so the level's tier is visible before it is picked.
+    const level = Number(value);
+    if (level) opt.dataset.q = String(Catalog.quality(level));
     sel.append(opt);
   }
 
@@ -144,14 +251,23 @@ function bonusPicker(bonus) {
     const value = Catalog.targetValue(bonus.target);
     const op = Catalog.targetOp(bonus.target);
     const numeric = op !== null;
+    const level = Number(value);
     sel.value = value;
     sel.classList.toggle("pos", numeric);
     sel.classList.toggle("neg", bonus.target === "no");
     sel.classList.toggle("idle", bonus.target === "any");
+    // The box itself takes the quality color of the level it holds, so a row's
+    // tier is readable without opening anything.
+    if (numeric && level) sel.dataset.q = String(Catalog.quality(level));
+    else delete sel.dataset.q;
+    // Say what the target level is worth, so the row reads without the game's
+    // table beside it.
+    sel.title = numeric ? Catalog.effect(bonus.name, level) : "";
     opSel.value = op === null ? ">=" : op;
     opSel.classList.toggle("muted", !numeric);
     opSel.disabled = !numeric;
     group.classList.toggle("wide", !numeric);
+    paintEffect(numeric ? level : 0);
   };
 
   const send = (value, op) => {
@@ -187,8 +303,12 @@ function paintBonusPicker() {
     const name = document.createElement("td");
     bonusName(name, bonus);
     const cell = document.createElement("td");
-    cell.append(bonusPicker(bonus));
-    tr.append(name, cell);
+    const count = document.createElement("td");
+    count.className = "count";
+    const effect = document.createElement("td");
+    effect.className = "effect";
+    cell.append(bonusPicker(bonus, effect, count));
+    tr.append(name, cell, count, effect);
     body.append(tr);
   }
 }
@@ -266,11 +386,11 @@ function wireCalculator() {
   $("autoCalc").addEventListener("change", () => act({ op: "auto", value: $("autoCalc").checked }, "results"));
   $("ignoreExcludes").addEventListener("change", () => act({ op: "ignore", value: $("ignoreExcludes").checked }, "results"));
   $("calc").addEventListener("click", () => act({ op: "calc" }, "results"));
-  $("pagerPrev").addEventListener("click", () => {
+  $("resultPagerPrev").addEventListener("click", () => {
     if (view.page <= 0) return;
     act({ op: "page", page: view.page - 1 }, "results");
   });
-  $("pagerNext").addEventListener("click", () => {
+  $("resultPagerNext").addEventListener("click", () => {
     const pages = Math.max(1, Math.ceil(view.results.rows.length / view.pageSize));
     if (view.page >= pages - 1) return;
     act({ op: "page", page: view.page + 1 }, "results");

@@ -1,45 +1,116 @@
 // State shared by every tab, plus the helpers they all draw with.
 let view;
 let saveTimer;
+let pendingOp;
 let toastTimer;
 
 const $ = (id) => document.getElementById(id);
 const TABS = ["augments", "calculator"];
+const SUBS = ["inventory", "stats"];
 
-// One bonus name in its own color, e.g. "Damage" or "Damage ×2".
-function bonusName(parent, bonus) {
+// One bonus at a level, drawn as a chip: the name in the bonus's own color and
+// the level in its quality color. A bonus without a level is just the name.
+// `bare` drops the level, for the columns that report what a set totals rather
+// than what each augment holds.
+function bonusName(parent, bonus, bare) {
   const known = view.ui.targets.find((row) => row.name === bonus.name);
   const span = document.createElement("span");
   span.className = "fx-" + (known ? known.color : "");
-  span.textContent = bonus.name + (bonus.n > 1 ? " \u00d7" + bonus.n : "");
+  if (!bonus.level || bare) {
+    span.textContent = bonus.name;
+    parent.append(span);
+    return;
+  }
+  span.classList.add("chip");
+  span.dataset.q = String(Catalog.quality(bonus.level));
+  span.append(document.createTextNode(bonus.name + " "));
+  const level = document.createElement("i");
+  level.textContent = Catalog.roman(bonus.level);
+  span.append(level);
   parent.append(span);
+  // How a combined total was reached: the levels that built it and, when the
+  // ceiling cut one short, how much was left over. A level entirely above the
+  // ceiling is simply wasted, so it gets no remark of its own.
+  const notes = [];
+  if (bonus.parts && bonus.parts.length > 1) {
+    notes.push(bonus.parts.map((n) => Catalog.roman(n)).join("+"));
+  }
+  if (bonus.partial > 0) notes.push(Catalog.roman(bonus.partial) + " wasted");
+  if (notes.length) {
+    const remark = document.createElement("span");
+    remark.className = "parts";
+    remark.textContent = " (" + notes.join(", ") + ")";
+    parent.append(remark);
+  }
 }
 
-function items(parent, list) {
+function items(parent, list, bare) {
   list.forEach((bonus, i) => {
     if (i) parent.append(document.createTextNode(", "));
-    bonusName(parent, bonus);
+    bonusName(parent, bonus, bare);
   });
 }
 
-function signs(parent, list, sign, kind) {
+// The same bonuses, one per line, so each line reads across from the effect
+// beside it.
+function bonusLines(parent, list) {
   for (const bonus of list) {
     const line = document.createElement("div");
-    const mark = document.createElement("b");
-    mark.className = kind;
-    mark.textContent = sign;
-    line.append(mark, document.createTextNode(" "));
+    line.className = "entry";
     bonusName(line, bonus);
     parent.append(line);
   }
 }
 
-function formatOrder(order) {
-  return order.map((item) => {
-    const n = typeof item === "object" ? item.n : item;
-    const excluded = item && typeof item === "object" && item.excluded;
-    return excluded ? "(" + n + ")" : String(n);
-  }).join(" + ");
+// One effect entry: the bonus name and what it is worth. A shortfall is not held,
+// so it is named but not priced, which would claim a bonus the set lacks.
+function effectEntry(line, bonus, sign, held) {
+  const text = held ? Catalog.effect(bonus.name, bonus.level) : "";
+  if (sign) line.append(document.createTextNode(sign + " "));
+  // A held bonus leaves the level out, because the column beside it shows it; a
+  // shortfall has no effect to carry, so it keeps the level saying how much is
+  // missing.
+  bonusName(line, bonus, held);
+  if (text) line.append(document.createTextNode(" " + text));
+  return !!text || !!sign;
+}
+
+// The effects of a list of bonuses, one line per entry so each line reads across
+// from the bonus beside it. A shortfall holds nothing to price, so it keeps its
+// place as an empty line rather than pulling everything below it out of step.
+function effects(parent, list, signed) {
+  for (const item of list) {
+    const bonus = signed ? item.bonus : item;
+    const held = !signed || item.kind !== "minus";
+    const sign = signed ? (item.kind === "minus" ? "\u2212" : "+") : "";
+    const line = document.createElement("div");
+    line.className = "entry";
+    if (!effectEntry(line, bonus, sign, held)) line.classList.add("blank");
+    parent.append(line);
+  }
+}
+
+// The signed totals: every bonus that is not answering a target, with the sign
+// saying whether it is a surplus or a shortfall. A bonus sits on exactly one row,
+// so no name appears twice. The list is returned so the effects column can
+// restate the same entries in the same order, and it is drawn in the catalog's
+// own order so a column of sets reads down the same bonus in the same place.
+function totals(parent, row) {
+  const parts = [];
+  for (const bonus of row.plus) parts.push({ bonus, sign: "+", kind: "plus" });
+  for (const bonus of row.minus) parts.push({ bonus, sign: "\u2212", kind: "minus" });
+  parts.sort((a, b) => Catalog.ORDER[a.bonus.name] - Catalog.ORDER[b.bonus.name]);
+  for (const part of parts) {
+    const entry = document.createElement("div");
+    entry.className = "entry";
+    const mark = document.createElement("b");
+    mark.className = part.kind;
+    mark.textContent = part.sign;
+    entry.append(mark, document.createTextNode(" "));
+    bonusName(entry, part.bonus);
+    parent.append(entry);
+  }
+  return parts;
 }
 
 function icon(name) {
@@ -111,14 +182,57 @@ function showTab(name) {
   }
 }
 
+// The Augments tab holds two panes behind a second row of tabs, named the same
+// way as the top-level tabs so one id convention covers both rows.
+function showSub(name) {
+  if (!SUBS.includes(name)) name = "inventory";
+  for (const sub of SUBS) {
+    const label = sub[0].toUpperCase() + sub.slice(1);
+    $("sub-" + sub).hidden = sub !== name;
+    $("subBtn" + label).setAttribute("aria-selected", sub === name ? "true" : "false");
+  }
+}
+
+// A reference to a control elsewhere on the page, drawn as a link that takes the
+// user there. Text that talks about a tab or a button is more useful when it can
+// be followed, so it is a link rather than a name in quotes.
+function goTo(parent, label, target) {
+  const link = document.createElement("a");
+  link.href = "#";
+  link.className = "jump";
+  link.textContent = label;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    target();
+  });
+  parent.append(link);
+}
+
+// A change that arrives with every keystroke waits for a pause, so typing a note
+// costs one save rather than one per letter. The op is remembered as well as
+// timed, because another action has to flush it first or lose the last keystrokes.
 function later(op) {
   $("status").textContent = "Saving\u2026";
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => act(op, "results"), 250);
+  pendingOp = op;
+  saveTimer = setTimeout(() => {
+    const held = pendingOp;
+    pendingOp = undefined;
+    if (held) act(held, "results");
+  }, 250);
 }
 
 function act(op, part) {
   clearTimeout(saveTimer);
+  const held = pendingOp;
+  pendingOp = undefined;
+  // The waiting change is applied first, so an action never undoes typing that was
+  // not saved yet. That also means the page must be redrawn even when the new
+  // action alone would not need it, so a flush promotes a silent action.
+  if (held) {
+    Store.apply(held);
+    if (part === "none") part = "results";
+  }
   $("status").textContent = "Saving\u2026";
   const saved = Store.apply(op);
   view = Store.view();
@@ -141,6 +255,16 @@ const sortState = {};
 const IN_PLACE_SORTS = ["augmentStatsTable"];
 
 function sortValue(td) {
+  // A cell may carry its own sort key, for columns whose text is a composite of
+  // several values. The key is a list of numbers that compares element by
+  // element, so sets holding the same bonuses land next to each other.
+  if (td.dataset.sort) {
+    try {
+      return { seq: JSON.parse(td.dataset.sort) };
+    } catch (err) {
+      // Fall through to the text, so a bad key cannot break sorting.
+    }
+  }
   const text = (td.textContent || "").trim();
   if (!text) return null;
   if (/^\d+(\s*,\s*\d+)+$/.test(text)) {

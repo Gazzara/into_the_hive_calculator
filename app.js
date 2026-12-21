@@ -7,6 +7,7 @@ function paint() {
   $("allowExclude").value = view.ui.allowExclude;
   $("allowOverflow").value = view.ui.allowOverflow;
   showTab(view.ui.tab);
+  showSub(view.ui.sub);
   paintPresets();
   paintBonusPicker();
   paintAugments();
@@ -28,6 +29,31 @@ function wireShell() {
     $("tabBtn" + label).addEventListener("click", () => {
       showTab(tab);
       act({ op: "tab", tab }, "none");
+    });
+  }
+
+  for (const sub of SUBS) {
+    const label = sub[0].toUpperCase() + sub.slice(1);
+    $("subBtn" + label).addEventListener("click", () => {
+      showSub(sub);
+      act({ op: "sub", sub }, "none");
+    });
+  }
+
+  // A link written into the page rather than built by a painter, so it names the
+  // tab it jumps to in the markup and is wired here. A link may name a sub-tab
+  // too, which is how "Augments - Inventory" lands on the pane it names.
+  for (const link of document.querySelectorAll("a.jump[data-jump]")) {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const tab = link.dataset.jump;
+      const sub = link.dataset.sub;
+      showTab(tab);
+      act({ op: "tab", tab }, "none");
+      if (sub) {
+        showSub(sub);
+        act({ op: "sub", sub }, "none");
+      }
     });
   }
 

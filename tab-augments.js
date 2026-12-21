@@ -5,6 +5,7 @@ let dragFrom = null;
 // option is the blank slot, and the select itself stays plain while it is blank.
 function bonusSelect(value) {
   const sel = document.createElement("select");
+  sel.className = "fx";
   sel.append(document.createElement("option"));
   for (const bonus of view.ui.targets) {
     const opt = document.createElement("option");
@@ -23,14 +24,71 @@ function paintSelectColor(sel) {
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
-function bonusColor(name) {
-  const hit = view.ui.targets.find((bonus) => bonus.name === name);
-  return hit ? "fx-" + hit.color : "";
+// One bonus entry on an augment row: the bonus and the level it is held at,
+// joined into a single control. The level steps aside while the entry is blank,
+// the same way the comparator does on the target picker.
+function slotPicker(aug, i, slot, held) {
+  const group = document.createElement("span");
+  group.className = "joined slot";
+
+  const sel = bonusSelect(held ? held.name : "");
+  const level = document.createElement("select");
+  level.className = "level";
+  level.setAttribute("aria-label", "Level for augment " + (i + 1) + ", bonus entry " + (slot + 1));
+
+  // Kept here rather than read back from the DOM, so changing the bonus can
+  // carry the level over when the new one rolls that high.
+  let current = held ? held.level : 0;
+
+  // The levels this bonus rolls.
+  const paint = () => {
+    const top = Catalog.TOPS[sel.value] || 0;
+    level.innerHTML = "";
+    for (let n = 1; n <= top; n++) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = Catalog.roman(n);
+      opt.dataset.q = String(Catalog.quality(n));
+      level.append(opt);
+    }
+    current = Math.min(current, top) || top;
+    level.value = String(current);
+    level.disabled = !top;
+    level.title = top ? Catalog.effect(sel.value, current) : "";
+    // The whole pair takes the level's quality, not just the numeral.
+    if (top) {
+      group.dataset.q = String(Catalog.quality(current));
+      level.dataset.q = String(Catalog.quality(current));
+    } else {
+      delete group.dataset.q;
+      delete level.dataset.q;
+    }
+    group.classList.toggle("wide", !top);
+  };
+
+  sel.addEventListener("change", () => {
+    paintSelectColor(sel);
+    paint();
+    act({ op: "aug", i, field: "bonus", slot, value: sel.value, level: current }, "results");
+  });
+  level.addEventListener("change", () => {
+    current = Number(level.value);
+    level.title = Catalog.effect(sel.value, current);
+    level.dataset.q = String(Catalog.quality(current));
+    group.dataset.q = String(Catalog.quality(current));
+    act({ op: "aug", i, field: "level", slot, level: current }, "results");
+  });
+
+  paint();
+  group.append(sel, level);
+  return group;
 }
 
 function paintAugments() {
   const body = $("augments");
   body.innerHTML = "";
+  // The whole list is drawn at once: rows are dragged to reorder them, and a row
+  // cannot be dragged to a page that is not on screen.
   view.data.augments.forEach((aug, i) => {
     const tr = document.createElement("tr");
     if (aug.excluded) tr.className = "off";
@@ -60,14 +118,9 @@ function paintAugments() {
     });
 
     tr.append(grip, excludeCell);
-    for (let slot = 0; slot < 3; slot++) {
+    for (let slot = 0; slot < Catalog.SLOTS; slot++) {
       const cell = document.createElement("td");
-      const sel = bonusSelect(aug.bonuses[slot]);
-      sel.addEventListener("change", () => {
-        paintSelectColor(sel);
-        act({ op: "aug", i, field: "bonus", slot, value: sel.value }, "results");
-      });
-      cell.append(sel);
+      cell.append(slotPicker(aug, i, slot, aug.bonuses[slot]));
       tr.append(cell);
     }
 
@@ -108,27 +161,28 @@ function paintAugments() {
   });
 }
 
-// Every distinct combination of bonuses, with the augment numbers that hold it.
+// Every distinct combination of bonus levels, with the augment numbers holding it.
 function paintAugmentStats() {
-  const rank = (name) => {
-    const i = view.ui.targets.findIndex((bonus) => bonus.name === name);
-    return name && i >= 0 ? i : 999;
+  const rank = (slot) => {
+    if (!slot) return 999;
+    const i = view.ui.targets.findIndex((bonus) => bonus.name === slot.name);
+    return i >= 0 ? i : 999;
   };
   const groups = new Map();
   view.data.augments.forEach((aug, i) => {
-    const bonuses = aug.bonuses.slice().sort((a, b) => rank(a) - rank(b));
-    const key = bonuses.join("\0");
+    const held = aug.bonuses.filter(Boolean).sort((a, b) => rank(a) - rank(b) || a.level - b.level);
+    const key = held.map((slot) => slot.name + "\0" + slot.level).join("\0");
     let group = groups.get(key);
     if (!group) {
-      group = { bonuses, nums: [], excluded: 0 };
+      group = { held, nums: [], excluded: 0 };
       groups.set(key, group);
     }
     group.nums.push(i + 1);
     if (aug.excluded) group.excluded += 1;
   });
   const rows = [...groups.values()].sort((a, b) => {
-    for (let i = 0; i < 3; i++) {
-      const diff = rank(a.bonuses[i]) - rank(b.bonuses[i]);
+    for (let i = 0; i < Catalog.SLOTS; i++) {
+      const diff = rank(a.held[i]) - rank(b.held[i]) || (a.held[i] ? a.held[i].level : 0) - (b.held[i] ? b.held[i].level : 0);
       if (diff) return diff;
     }
     return a.nums[0] - b.nums[0];
@@ -144,14 +198,10 @@ function paintAugmentStats() {
     excluded.className = "occ";
     excluded.textContent = group.excluded ? "(" + group.excluded + ")" : "";
     tr.append(count, excluded);
-    for (const name of group.bonuses) {
+    for (let slot = 0; slot < Catalog.SLOTS; slot++) {
       const td = document.createElement("td");
-      if (name) {
-        const span = document.createElement("span");
-        span.className = bonusColor(name);
-        span.textContent = name;
-        td.append(span);
-      }
+      const held = group.held[slot];
+      if (held) bonusName(td, held);
       tr.append(td);
     }
     const nums = document.createElement("td");

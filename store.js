@@ -4,8 +4,8 @@ var Store = (function () {
   var KEY = "into-the-hive";
   var FORMAT = "into-the-hive-config";
   var BONUSES = Catalog.BONUSES;
-  var SLOTS = 3;   // bonus slots on one augment
-  var PAGE = 100;  // result rows per page
+  var SLOTS = Catalog.SLOTS;
+  var PAGE = 50;   // result rows per page
   var state = null;
   var cache = { results: null, stale: false, page: 0 };
 
@@ -20,29 +20,24 @@ var Store = (function () {
   }
 
   // Whatever a save or an import held, boiled down to a target this bonus can
-  // actually take. Numbers are the old shape, from before targets were strings.
+  // actually take. Anything in an older shape has already been rewritten by
+  // Migrate, so a value that is still unrecognised here is simply not a target.
   function cleanTarget(value, max) {
     var allowed = Catalog.targetOptions(max);
     if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
-    var n = typeof value === "string" ? Number(value) : value;
-    if (typeof n !== "number" || !isFinite(n)) return "any";
-    var guess = n < 0 ? "no"
-      : n === 0 ? "any"
-      : n >= 2 ? "=2"
-      : max < 2 ? "=1"
-      : ">=1";
-    return allowed.indexOf(guess) >= 0 ? guess : "any";
+    return "any";
   }
 
   function cleanAugments(rows) {
     var out = [];
     (rows || []).forEach(function (aug) {
-      // Saves and exports made before the rename store the list under "effects".
-      var held = aug.bonuses || aug.effects || [];
-      var bonuses = held.map(function (name) {
-        return Catalog.CAPS[name] !== undefined ? name : "";
+      // Older shapes are rewritten by Migrate before this runs, so a slot here
+      // is always either blank or a name and level already.
+      var held = aug.bonuses || [];
+      var bonuses = held.map(function (slot) {
+        return slot ? Catalog.slot(slot.name, slot.level) : null;
       }).slice(0, SLOTS);
-      while (bonuses.length < SLOTS) bonuses.push("");
+      while (bonuses.length < SLOTS) bonuses.push(null);
       out.push({
         bonuses: bonuses,
         note: aug.note || "",
@@ -97,7 +92,7 @@ var Store = (function () {
     } catch (err) {
       raw = null;
     }
-    return clean(raw);
+    return clean(Migrate.config(raw));
   }
 
   // Whatever was saved or imported, filled out so a partial or malformed file
@@ -109,6 +104,7 @@ var Store = (function () {
     var fallback = defaults();
     var loaded = {
       tab: ui.tab === "calculator" || ui.tab === "augments" ? ui.tab : "augments",
+      sub: ui.sub === "stats" ? "stats" : "inventory",
       pick: cleanInt(ui.pick, fallback.pick, 1, 5),
       autoCalc: ui.autoCalc === undefined ? fallback.autoCalc : !!ui.autoCalc,
       ignoreExcludes: !!ui.ignoreExcludes,
@@ -122,6 +118,9 @@ var Store = (function () {
       loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
     });
     return {
+      // Stamped so the next load can tell this file is already in the current
+      // shape, rather than having to guess from the data.
+      version: Migrate.VERSION,
       ui: loaded,
       data: { augments: Array.isArray(data.augments) ? cleanAugments(data.augments) : [] }
     };
@@ -142,7 +141,7 @@ var Store = (function () {
   function exportJSON() {
     return JSON.stringify({
       format: FORMAT,
-      version: 1,
+      version: Migrate.VERSION,
       ui: {
         pick: state.ui.pick,
         autoCalc: state.ui.autoCalc,
@@ -169,9 +168,15 @@ var Store = (function () {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     if (raw.format !== undefined && raw.format !== FORMAT) return false;
     if (!raw.ui && !raw.data) return false;
+    // The tab in view is not part of a configuration, so importing leaves the user
+    // on the pane they were already looking at.
     var tab = state.ui.tab;
-    state = clean(raw);
+    var sub = state.ui.sub;
+    // Migrated before it is cleaned, so an import from an older export lands in
+    // the same shape as one written today.
+    state = clean(Migrate.config(raw));
     state.ui.tab = tab;
+    state.ui.sub = sub;
     refresh(true);
     return save();
   }
@@ -182,6 +187,7 @@ var Store = (function () {
     return {
       ui: {
         tab: ui.tab,
+        sub: ui.sub,
         pick: ui.pick,
         autoCalc: ui.autoCalc,
         ignoreExcludes: ui.ignoreExcludes,
@@ -201,16 +207,19 @@ var Store = (function () {
       data: { augments: state.data.augments },
       stale: cache.stale,
       results: found,
-      // The page of results on screen. Only this slice is turned into rows, so
-      // the table never grows past a page no matter how many sets matched.
+      // The page of results on screen. Only this slice becomes rows, so the table
+      // never grows past a page however many sets matched.
       page: pageOf(found),
       pageSize: PAGE
     };
   }
 
+  function pageCount(total, size) {
+    return Math.max(1, Math.ceil(total / size));
+  }
+
   function pageOf(found) {
-    var pages = Math.max(1, Math.ceil(found.rows.length / PAGE));
-    return Math.min(pages - 1, Math.max(0, cache.page));
+    return Math.min(pageCount(found.rows.length, PAGE) - 1, Math.max(0, cache.page));
   }
 
   // Recompute unless the user turned auto-calculate off, in which case the old
@@ -275,6 +284,9 @@ var Store = (function () {
       case "tab":
         if (op.tab === "calculator" || op.tab === "augments") ui.tab = op.tab;
         break;
+      case "sub":
+        if (op.sub === "inventory" || op.sub === "stats") ui.sub = op.sub;
+        break;
       case "allow":
         if (ALLOWANCES[op.kind]) {
           ui[ALLOWANCES[op.kind]] = cleanAllow(op.value);
@@ -299,7 +311,7 @@ var Store = (function () {
         stale = augment(op, data);
         break;
       case "add":
-        data.augments.push({ bonuses: ["", "", ""], note: "", excluded: false });
+        data.augments.push({ bonuses: [null, null, null], note: "", excluded: false });
         stale = true;
         break;
       case "del":
@@ -333,7 +345,16 @@ var Store = (function () {
     if (op.field === "bonus") {
       var slot = Number(op.slot);
       if (!(slot >= 0 && slot < SLOTS)) return false;
-      aug.bonuses[slot] = Catalog.CAPS[op.value] !== undefined ? op.value : "";
+      aug.bonuses[slot] = Catalog.slot(op.value, op.level);
+      return true;
+    }
+    if (op.field === "level") {
+      var at = Number(op.slot);
+      var held = aug.bonuses[at];
+      if (!held) return false;
+      var next = Catalog.slot(held.name, op.level);
+      if (!next || next.level === held.level) return false;
+      aug.bonuses[at] = next;
       return true;
     }
     return false;
