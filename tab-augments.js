@@ -1,8 +1,7 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// A select of every bonus, colored to match the bonus it holds. The empty first
-// option is the blank slot, and the select itself stays plain while it is blank.
+// A select of every bonus. The empty first option is the blank slot.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";
@@ -24,9 +23,7 @@ function paintSelectColor(sel) {
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
-// One bonus entry on an augment row: the bonus and the level it is held at,
-// joined into a single control. The level steps aside while the entry is blank,
-// the same way the comparator does on the target picker.
+// One bonus entry on an augment row: the bonus and its level as one control.
 function slotPicker(aug, i, slot, held) {
   const group = document.createElement("span");
   group.className = "joined slot";
@@ -36,11 +33,9 @@ function slotPicker(aug, i, slot, held) {
   level.className = "level";
   level.setAttribute("aria-label", "Level for augment " + (i + 1) + ", bonus entry " + (slot + 1));
 
-  // Kept here rather than read back from the DOM, so changing the bonus can
-  // carry the level over when the new one rolls that high.
+  // Kept here so changing the bonus can carry the level over.
   let current = held ? held.level : 0;
 
-  // The levels this bonus rolls.
   const paint = () => {
     const top = currentVariant().tops[sel.value] || 0;
     level.innerHTML = "";
@@ -55,7 +50,7 @@ function slotPicker(aug, i, slot, held) {
     level.value = String(current);
     level.disabled = !top;
     level.title = top ? currentVariant().effect(sel.value, current) : "";
-    // The whole pair takes the level's quality, not just the numeral.
+    // The whole pair takes the level's quality.
     if (top) {
       group.dataset.q = String(Catalog.quality(current));
       level.dataset.q = String(Catalog.quality(current));
@@ -87,8 +82,7 @@ function slotPicker(aug, i, slot, held) {
 function paintAugments() {
   const body = $("augments");
   body.innerHTML = "";
-  // The whole list is drawn at once: rows are dragged to reorder them, and a row
-  // cannot be dragged to a page that is not on screen.
+  // Every row is drawn at once: rows are dragged to reorder them.
   view.data.augments.forEach((aug, i) => {
     const tr = document.createElement("tr");
     if (aug.excluded) tr.className = "off";

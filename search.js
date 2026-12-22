@@ -2,10 +2,10 @@
 var Search = (function () {
   "use strict";
 
-  var LIMIT = 500;   // best matches kept in memory, which is ten pages of them
-  var OPEN = Infinity; // an allowance that never runs out, used by the closest-fit pass
+  var LIMIT = 500;   // best matches kept in memory
+  var OPEN = Infinity; // allowance that never runs out, for the closest-fit pass
 
-  // Keys are nested arrays, so compare them element by element, shortest last.
+  // Keys are nested arrays, so compare element by element.
   function compare(a, b) {
     var aList = Array.isArray(a);
     var bList = Array.isArray(b);
@@ -22,9 +22,8 @@ var Search = (function () {
     return a < b ? -1 : a > b ? 1 : 0;
   }
 
-  // Every target is a range of acceptable total levels. "No" sends the levels it
-  // rejects to Unmet Excludes; everything else sends them to Totally Wasted.
-  //   no   0..0    any  0..cap   >=N  N..cap   =N  N..N   <=N  0..N
+  // [low, high, rejectedBucket, cap]. "No" rejects past the ceiling into Unmet
+  // Excludes; everything else sends it to Totally Wasted.
   function parseTarget(value, cap) {
     var text = String(value == null ? "any" : value);
     var n = Number(text.replace(/[^0-9]/g, ""));
@@ -36,9 +35,7 @@ var Search = (function () {
     return [0, cap, 1, cap];
   }
 
-  // Per bonus in canonical order: lowest, highest, rejected bucket, cap, and the
-  // fewest entries that can fill it, which is the floor the result table signs
-  // against. A bound above the cap can never be reached, so it is clamped down.
+  // One row per bonus, plus the fewest entries that can fill it.
   function plan(variant, targets) {
     var rows = [];
     var bonuses = variant.bonuses;
@@ -51,21 +48,14 @@ var Search = (function () {
     return rows;
   }
 
-  // Sort the levels held of one bonus into the three problems each allowance
-  // governs.
-  //   short     levels missing from the bottom of the range   -> Unmet Includes
-  //   unwanted  levels past a No                              -> Unmet Excludes
-  //   overflow  levels past the top of any other range        -> Totally Wasted
-  // Every level lands in exactly one bucket, so the three add up to the levels held.
+  // [short, unwanted, overflow] for one bonus.
   function split(slot, have) {
     var short = have < slot[0] ? slot[0] - have : 0;
     var above = have > slot[1] ? have - slot[1] : 0;
     return slot[2] === 0 ? [short, above, 0] : [short, 0, above];
   }
 
-  // The three allowances are counted once per bonus that is affected, not once
-  // per level: "one unmet include" means one bonus the set is short of, however
-  // many levels short of it the set happens to be.
+  // Allowances count bonuses, not levels.
   function tally(counts, slots) {
     var short = 0;
     var unwanted = 0;
@@ -73,7 +63,6 @@ var Search = (function () {
     var disc = [];
     for (var i = 0; i < slots.length; i++) {
       var gap = split(slots[i], counts[i]);
-      // A bonus counts once towards an allowance, no matter how far off it is.
       if (gap[0]) short += 1;
       if (gap[1]) unwanted += 1;
       if (gap[2]) overflow += 1;
@@ -94,15 +83,11 @@ var Search = (function () {
     return out;
   }
 
-  // Everything the page needs to draw one result row.
+  // Everything needed to draw one result row.
   function describe(variant, combo, slots, data) {
     var bonuses = variant.bonuses;
     var order = variant.order;
     var counts = new Array(bonuses.length).fill(0);
-    // The levels the augments carry, in the order they were added, so a total
-    // built from several can show its parts beside it. Levels past the ceiling are
-    // listed too: the bracket reports what the augments hold, the total beside it
-    // is what the game shows.
     var parts = [];
     for (var i = 0; i < bonuses.length; i++) parts.push([]);
     for (var k = 0; k < combo.length; k++) {
@@ -116,16 +101,8 @@ var Search = (function () {
         counts[at] = Math.min(counts[at] + slot.level, bonuses[at].max);
       }
     }
-    // Two rows rather than one: the bonuses that answer a target go on the small
-    // bottom row unsigned, and everything carrying a sign goes on the top one.
-    // Each bonus lands on exactly one of them, so it is never reported twice.
-    // The sign follows the entries held against the floor of the target's range,
-    // the number the Entry column opens with: above the floor is a surplus and
-    // takes a plus, below it is a shortfall and takes a minus, and only a set
-    // sitting exactly on the floor is answering the target. A ceiling opens at
-    // zero, so holding none answers it and anything held is a surplus.
-    // `outside` counts bonuses that are wrong rather than merely extra, which is
-    // what the allowances govern and what the wording above the table reports.
+    // A bonus lands on exactly one row: signed if it misses or overfills, unsigned
+    // if it answers its target.
     var plus = [];
     var minus = [];
     var wanted = [];
@@ -135,9 +112,6 @@ var Search = (function () {
       var have = counts[index];
       var made = parts[index];
       var cap = bonuses[index].max;
-      // Each level either fits under the ceiling or is cut by it. The remainder
-      // of a level that straddles the ceiling is the partly wasted part; a level
-      // entirely above it is wasted outright and gets no remark of its own.
       var room = cap;
       var partial = 0;
       for (var m = 0; m < made.length; m++) {
@@ -176,10 +150,7 @@ var Search = (function () {
     };
   }
 
-  // Augments that may take part, each reduced to the bonus levels it fills.
-  // An augment with no bonus fills nothing, so it is left out rather than padding
-  // a set. Bonuses are kept as a sorted list of [bonus, level] pairs, so an
-  // augment that lists the same bonus twice still adds both.
+  // Augments that may take part, each as a sorted list of [bonusIndex, level].
   function pool(variant, augments, ignoreExcludes) {
     var picks = [];
     var excluded = 0;
@@ -203,8 +174,7 @@ var Search = (function () {
     return { picks: picks, excluded: excluded };
   }
 
-  // The most levels of each bonus that `pick` augments could supply between them.
-  // A target above this can never be filled, which is worth saying outright.
+  // Targets no set of `pick` augments could ever fill.
   function ceiling(variant, picks, slots, pick) {
     var per = [];
     for (var i = 0; i < variant.bonuses.length; i++) per.push([]);
@@ -213,7 +183,6 @@ var Search = (function () {
       var held = picks[k].bonuses;
       for (var h = 0; h < held.length; h++) {
         var index = held[h][0];
-        // Levels past the cap are wasted, so one augment's share stops there too.
         seen[index] = Math.min((seen[index] || 0) + held[h][1], slots[index][3]);
       }
       for (var at in seen) per[at].push(seen[at]);
@@ -233,10 +202,6 @@ var Search = (function () {
     return rows;
   }
 
-  // The most missing bonuses one augment could ever answer, used as the walk's
-  // optimistic bound. A bonus is answered the moment its floor is reached, so an
-  // augment carrying any of it can answer one. Assuming the bonus is still empty
-  // can only overstate the gain, which only makes the walk less eager to prune.
   function reachOf(row, slots) {
     var total = 0;
     for (var e = 0; e < row.bonuses.length; e++) {
@@ -246,8 +211,6 @@ var Search = (function () {
     return total;
   }
 
-  // reachOf for the best candidate at or after each position, so the walk can
-  // bound everything still reachable in one lookup.
   function reaches(picks, slots) {
     var out = new Array(picks.length + 1).fill(0);
     for (var k = picks.length - 1; k >= 0; k--) {
@@ -256,8 +219,7 @@ var Search = (function () {
     return out;
   }
 
-  // The LIMIT best keys seen so far, in a heap whose root is the worst of them, so
-  // a candidate that cannot make the cut costs one comparison and no sort.
+  // The best LIMIT keys seen so far, in a heap rooted at the worst.
   function Best(limit) {
     this.limit = limit || LIMIT;
     this.rows = [];
@@ -275,7 +237,6 @@ var Search = (function () {
     this.sink(0);
   };
 
-  // Move the row at i up until its parent is worse than it.
   Best.prototype.rise = function (i) {
     var rows = this.rows;
     while (i > 0) {
@@ -288,7 +249,6 @@ var Search = (function () {
     }
   };
 
-  // Move the row at i down until both children are better than it.
   Best.prototype.sink = function (i) {
     var rows = this.rows;
     var n = rows.length;
@@ -306,15 +266,11 @@ var Search = (function () {
     }
   };
 
-  // Best first, which is the order the pages are served in.
   Best.prototype.trim = function () {
     this.rows.sort(function (a, b) { return compare(a[0], b[0]); });
   };
 
-  // Every way to take `pick` augments, depth first. Branches that already spend
-  // more than an allowance are dropped, so the walk stays cheap on big pools.
-  // Allowances of OPEN turn the pruning off, which is what the closest-fit pass
-  // wants: it has to see the sets that miss before it can rank them.
+  // Every way to take `pick` augments, depth first, pruning on allowances.
   function eachSet(setup, onLeaf) {
     var pick = setup.pick;
     var picks = setup.picks;
@@ -349,33 +305,22 @@ var Search = (function () {
             else first += 1;
           }
           var before = split(slots[index], counts[index]);
-          // Levels past the cap are wasted, so the total stops climbing there.
-          // The clamp is why the old count is saved rather than subtracted back.
           undo.push(counts[index]);
           counts[index] = Math.min(counts[index] + held[e][1], cap);
           var after = split(slots[index], counts[index]);
-          // A bonus stops being missing when its floor is first reached, and only
-          // then, so this counts the bonuses answered rather than the levels.
           if (before[0] && !after[0]) gain += 1;
-          // The allowances count bonuses, not levels. A bonus starts counting
-          // towards one when it first falls outside its range, and stays one
-          // however much further it drifts, so these test emptiness rather than
-          // the size of the gap.
           if (!before[1] && after[1]) extra += 1;
           if (!before[2] && after[2]) over += 1;
         }
         var miss = missing - gain;
         var bad = unwanted + extra;
         var waste = overflow + over;
-        // Every augment still to come can answer at most its own best-case share
-        // of the floor, so this is the most the rest of the branch could recover.
         if (bad <= allowEx && waste <= allowOver && miss - room * reach[k + 1] <= allowIn) {
           combo.push(row.index);
           walk(k + 1, depth + 1, miss, bad, waste, skips + (row.excluded ? 1 : 0), idle, first);
           combo.pop();
         }
-        // Undo in reverse, because one augment can list the same bonus twice and
-        // the saved counts for those two slots are not independent.
+        // Reverse order: one augment may list the same bonus twice.
         for (var back = held.length - 1; back >= 0; back--) {
           counts[held[back][0]] = undo[back];
         }
@@ -385,7 +330,6 @@ var Search = (function () {
     walk(0, 0, setup.needTotal, 0, 0, 0, 0, 0);
   }
 
-  // One candidate set, in the order every ranking key reads it.
   function entryOf(t, skips, rest, wanted, combo) {
     return [t[0], t[1], t[2], t[3], skips, rest, wanted, combo];
   }
@@ -433,8 +377,6 @@ var Search = (function () {
 
     if (picks.length < pick) return { ...none, short: true };
 
-    // The allowances count bonuses, so the walk counts bonuses too: how many carry
-    // a floor, not how many levels those floors add up to.
     var needTotal = 0;
     for (var i = 0; i < slots.length; i++) if (slots[i][0]) needTotal += 1;
 
@@ -450,8 +392,7 @@ var Search = (function () {
       allowOverflow: allowOver
     };
 
-    // First pass: sets that fit every allowance. The walk prunes on the way down,
-    // so a leaf here has already been proved to fit.
+    // First pass: sets inside every allowance.
     var met = new Best();
     var total = 0;
     eachSet(setup, function (t, skips, rest, wanted, combo) {
@@ -471,9 +412,7 @@ var Search = (function () {
       };
     }
 
-    // Nothing fits, so look at everything and rank by how far short each set falls.
-    // The allowances only decide which sets fit; the closest sets are worth
-    // showing whatever they are, so this pass is never skipped.
+    // Nothing fits: rank everything by how far short it falls.
     var near = new Best();
     setup.allowInclude = OPEN;
     setup.allowExclude = OPEN;
@@ -487,7 +426,7 @@ var Search = (function () {
 
     if (!near.rows.length) return none;
 
-    // Keep only the sets that share the best shortfall, then rank those by fit.
+    // Keep only the sets sharing the best shortfall, then rank by fit.
     var bestKey = near.rows[0][0];
     near.rows = near.rows.filter(function (row) {
       for (var i = 0; i < 6; i++) {

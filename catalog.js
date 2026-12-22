@@ -1,28 +1,21 @@
-// Game data the page treats as fixed: the five kinds of augment, the bonuses each
-// one can carry, the levels every bonus rolls at, and what each level is worth.
+// Game data: the five kinds of augment, their bonuses, and what each level is worth.
 var Catalog = (function () {
   "use strict";
 
   var ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
   var SLOTS = 3;   // bonus slots on one augment
-  var PICK = 3;    // augments a set holds, the default every variant starts on
+  var PICK = 3;    // augments a set holds
 
-  // Quality is the level a bonus is held at, drawn in a color: white, green,
-  // blue, purple, yellow, then red for everything from the sixth level up.
+  // Quality is the level a bonus is held at: white, green, blue, purple, yellow,
+  // then red from the sixth level up.
   var QUALITY = 6;
 
-  // A bonus rolls at levels 1..`top`. Past the last listed level the effect climbs
-  // by `step` until it reaches `peak`, the most the game will ever show; levels
-  // past that are wasted. A bonus that does not scale lists its one effect
-  // instead. The climb is signed, so a penalty that grows deeper steps down to a
-  // negative peak.
+  // Levels climb by `step` from the last listed value until they reach `peak`.
   function ladder(row) {
     var out = row.values.map(function (value) { return row.fmt.replace("{v}", value); });
     if (!row.step) return out;
     var last = row.values[row.values.length - 1];
     var down = row.step < 0;
-    // The cap on the loop is a guard, not a rule: a peak the step cannot reach
-    // exactly would otherwise walk forever.
     for (var n = 1; out.length < 64; n++) {
       var raw = last + row.step * n;
       var value = down ? Math.max(row.peak, raw) : Math.min(row.peak, raw);
@@ -32,8 +25,7 @@ var Catalog = (function () {
     return out;
   }
 
-  // Fill in the effect list, plus the two level counts everything else reads:
-  // the highest level an augment can roll, and the highest level worth holding.
+  // `top` is the highest level that rolls; `max` is the highest worth holding.
   function expand(rows) {
     rows.forEach(function (row) {
       row.text = row.text ? row.text.slice() : ladder(row);
@@ -43,17 +35,12 @@ var Catalog = (function () {
     return rows;
   }
 
-  // Comparators a numeric target can carry, in the order the box lists them.
   var OPS = [
     { id: "<=", label: "At Most" },
     { id: "=", label: "Exactly" },
     { id: ">=", label: "At Least" }
   ];
 
-  // One kind of augment. Every variant obeys the same rules in this file, so a
-  // variant is just its bonus list plus the lookups built from that list. Keeping
-  // the lookups on the variant rather than on the module is what lets five lists
-  // with overlapping names coexist.
   function table(id, name, rows, defaults) {
     expand(rows);
     var order = {};
@@ -67,17 +54,12 @@ var Catalog = (function () {
       byName[row.name] = row;
     });
 
-    // What one level of a bonus is worth, in the words the game uses.
     function effect(bonusName, level) {
       var bonus = byName[bonusName];
       if (!bonus || !level) return "";
       return bonus.text[Math.min(level, bonus.max) - 1] || "";
     }
 
-    // A bonus held at a level, or null for a blank slot. A level the bonus does
-    // not roll is pulled back to the nearest one it does, so an old save or a
-    // bonus swapped in the page cannot leave a level the game never offers. With
-    // no level given, the highest rolled level is the one assumed.
     function slot(bonusName, level) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
@@ -86,10 +68,7 @@ var Catalog = (function () {
       return { name: bonusName, level: Math.min(bonus.top, n) };
     }
 
-    // The level at which a bonus first shows `amount`. Presets are written in the
-    // numbers the game shows rather than in levels, so they can be read against
-    // the table above instead of counted out by hand. A target past the peak
-    // clamps to the last level, and one no level reaches is null.
+    // The level at which a bonus first shows `amount`.
     function levelOf(bonusName, amount) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
@@ -112,31 +91,23 @@ var Catalog = (function () {
       levelOf: levelOf,
       presets: []
     };
-    // Built last, because a preset is written in the numbers and needs the whole
-    // variant to read them back into levels.
     variant.presets = (defaults || []).map(function (row) {
       return defaultPreset(variant, row[0], row[1]);
     });
     return variant;
   }
 
-  // A preset a variant starts with, written in the numbers the game shows. The
-  // build is a list of [bonus, amount] pairs; anything it leaves out is "Any".
-  // Reading it through `levelOf` is what keeps it honest when a ladder changes.
+  // A build is [bonus, amount] pairs; anything left out is "Any".
   function defaultPreset(variant, name, build) {
     var targets = {};
     variant.bonuses.forEach(function (bonus) { targets[bonus.name] = "any"; });
     build.forEach(function (row) {
       var level = variant.levelOf(row[0], row[1]);
       if (!level) return;
-      // Exact, not a floor: a preset names the build it wants, so a set holding
-      // more than it asked for is not the build.
       targets[row[0]] = "=" + level;
     });
     return {
       name: name,
-      // Three augments is the standing default, however many bonuses the build
-      // names: a preset picks the target, not the number of augments to search.
       pick: PICK,
       allowInclude: 1,
       allowExclude: 0,
@@ -145,9 +116,6 @@ var Catalog = (function () {
     };
   }
 
-  // The five kinds of augment. The last three are placeholders: an empty list
-  // simply offers nothing to hold or to target, and fills in when its bonuses are
-  // known.
   var VARIANTS = [
     table("weapon", "Weapon", [
       { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
@@ -205,6 +173,7 @@ var Catalog = (function () {
       { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments" },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ]),
+
     table("demolition", "Demolition", []),
     table("melee", "Melee", [])
   ];
@@ -216,7 +185,6 @@ var Catalog = (function () {
     return BY_ID[id] || VARIANTS[0];
   }
 
-  // Whatever id a save or an op carries, the one this page can show.
   function variantId(id) {
     return BY_ID[id] ? id : VARIANTS[0].id;
   }
@@ -225,21 +193,16 @@ var Catalog = (function () {
     return ROMAN[level] || String(level);
   }
 
-  // A count, or a "low - high" spread when the two differ.
   function range(low, high) {
     return low === high ? String(low) : low + " - " + high;
   }
 
-  // The quality tier of a level: its color. Anything past the last named tier is
-  // red, so a total that outruns the ladder still has a color.
   function quality(level) {
     var n = Math.trunc(Number(level));
     if (!isFinite(n) || n < 1) return 0;
     return Math.min(QUALITY, n);
   }
 
-  // The values the target box offers, "No" and "Any" included. A target is a
-  // total level, so it can go as high as the bonus's cap.
   function values(max) {
     var out = ["no", "any"];
     for (var n = 1; n <= max; n++) out.push(String(n));
@@ -252,8 +215,6 @@ var Catalog = (function () {
     return roman(Number(value));
   }
 
-  // Every target string a bonus can hold. A number above the cap is left out
-  // because it could never be filled.
   function targetOptions(max) {
     var out = ["no", "any"];
     for (var n = 1; n <= max; n++) {
@@ -262,21 +223,12 @@ var Catalog = (function () {
     return out;
   }
 
-  // The box shows the value alone; the comparator lives in the select beside it.
   function targetValue(target) {
     if (target === "no" || target === "any") return target;
     return String(Number(String(target).replace(/[^0-9]/g, "")));
   }
 
-  // The entries a target can be filled with, as [fewest, most]. One augment rolls
-  // at most `top` levels, so the fewest entries that can hold a total is that
-  // total over `top`, rounded up, and the fewest that can fill the weapon is the
-  // cap over `top`. "No" needs none and allows none; "Any" runs from none to a
-  // full weapon. A floor is helped by stacking, so it runs up to a full weapon; a
-  // ceiling is reached by the fewest that get there, so it runs up from none.
-  // The fewest is the floor the result table reads its signs from: fewer entries
-  // than that is short of the target, more is above it. A target asking for
-  // nothing has a floor of zero, so every entry it lets through is above it.
+  // Fewest and most entries that can fill a target, as [low, high].
   function entryRange(target, top, cap) {
     var text = String(target == null ? "any" : target);
     if (!top || text === "no") return [0, 0];
@@ -289,7 +241,6 @@ var Catalog = (function () {
     return [least, least];
   }
 
-  // The count column of the target table.
   function bonusCount(target, top, cap) {
     var bounds = entryRange(target, top, cap);
     return range(bounds[0], bounds[1]);

@@ -41,9 +41,7 @@ function wireShell() {
     });
   }
 
-  // A link written into the page rather than built by a painter, so it names the
-  // pane it jumps to in the markup and is wired here. The variant is whatever is
-  // already in view, so a link only has to name the pane.
+  // Links written into the markup, which only name the pane they jump to.
   for (const link of document.querySelectorAll("a.jump[data-sub]")) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
@@ -63,8 +61,7 @@ function wireShell() {
     if (!current || current.index !== index) sortState[table.id] = { index, dir: 1 };
     else if (current.dir === 1) sortState[table.id] = { index, dir: -1 };
     else delete sortState[table.id];
-    // The results table sorts its data and re-slices the page, so it has to be
-    // redrawn rather than reordered in place.
+    // The results table sorts its data and re-slices the page, so it is redrawn.
     if (IN_PLACE_SORTS.includes(table.id)) applySort(table);
     else paintResults();
   });

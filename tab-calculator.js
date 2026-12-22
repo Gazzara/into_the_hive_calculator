@@ -1,10 +1,7 @@
 // Targets, presets, and the result table.
 let presetEditing = null;
 
-// The bonuses a set totals, as one number per bonus in canonical order. Sorting
-// on this groups sets holding the same bonuses and orders the levels within a
-// group, which is what makes a column of combinations readable. Every bonus sits
-// on exactly one of the two rows, so adding them up gives the held total.
+// One number per bonus in canonical order, for sorting a column of combinations.
 function comboKey(row) {
   const key = new Array(currentVariant().bonuses.length).fill(0);
   for (const bonus of row.wanted) key[currentVariant().order[bonus.name]] += bonus.level;
@@ -12,8 +9,7 @@ function comboKey(row) {
   return key;
 }
 
-// One unreachable target, said plainly: what it asked for and what actually
-// limits it, whether that is the inventory or the weapon itself.
+// One unreachable target, named with whatever actually limits it.
 function impossibleLine(row) {
   const need = row.name + " " + Catalog.roman(row.need);
   if (!row.most) return "Needed " + need + ", but no augment here supplies it.";
@@ -29,11 +25,7 @@ function paintResults() {
   const count = found.rows.length;
   const pages = Math.max(1, Math.ceil(count / view.pageSize));
   const page = view.page;
-  // The heading above says Output Results, so this only reports the search. It is
-  // one line rather than a list, because the parts are one report: what was found,
-  // what was left out of it, and whether it is still current. A reference to a
-  // control elsewhere on the page is a link rather than a name in quotes, so it
-  // can be followed.
+  // One line: what was found, what was left out, and whether it is still current.
   const sentences = [];
   const say = (tokens) => sentences.push(tokens);
 
@@ -50,26 +42,16 @@ function paintResults() {
     }
   } else if (found.met) {
     const total = found.total != null ? found.total : count;
-    // The first pass keeps sets that stay inside the three unmet limits, which is
-    // not the same as meeting every target: a limit lets some misses through. A
-    // surplus entry above the target's floor is not a miss, so only entries
-    // outside their range count here.
+    // A limit lets some misses through, so a surplus entry still counts as loose.
     const loose = found.rows.some((row) => row.minus.length || row.outside);
     const sets = total === 1 ? "one set" : total.toLocaleString() + " sets";
     say(["Found " + sets + (loose ? ", allowing unmet targets." : " that meet every target.")]);
-    // Say why the list is shorter than the count, and nothing when it is not.
     if (total > count) {
       say(["Kept the best " + count.toLocaleString() + "."]);
     }
-    // A target no set could reach is worth naming even when a limit let a set
-    // through without it, so this note follows the result rather than replacing
-    // it.
     for (const row of found.impossible || []) say([impossibleLine(row)]);
   } else if (count) {
     say(["Found nothing that meets the targets, so the closest sets are shown."]);
-    // Count bonus entries rather than levels: "1 bonus entry missing" says what
-    // to go and find, where "4 levels missing" leaves the reader adding up
-    // numerals.
     const best = found.rows[0];
     const short = [];
     if (best.minus.length) {
@@ -92,8 +74,7 @@ function paintResults() {
       " to refresh them."
     ]);
   }
-  // One line: the sentences are one report, so they run together separated by a
-  // space rather than being broken into a list of their own.
+  // The sentences run together as one line rather than a list.
   const line = document.createElement("li");
   sentences.forEach((tokens, i) => {
     if (i) line.append(document.createTextNode(" "));
@@ -104,15 +85,11 @@ function paintResults() {
   });
   $("resultTitle").replaceChildren(line);
 
-  // Build a row for every match, sort the whole set, then keep the page. Sorting
-  // after slicing would only reorder the visible page, so a sort would not hold
-  // across page boundaries.
+  // Sort the whole set before slicing, so a sort holds across page boundaries.
   const body = $("results");
   body.innerHTML = "";
   const rows = found.rows.map((row) => {
     const tr = document.createElement("tr");
-    // The augments column comes first and carries the number of each augment
-    // beside its bonuses, so a set reads as a list of pieces.
     const pieces = document.createElement("td");
     pieces.className = "pieces";
     for (const piece of row.pieces) {
@@ -125,19 +102,14 @@ function paintResults() {
     }
     const bonuses = document.createElement("td");
     bonuses.className = "fxcol";
-    // The top row carries everything that is not answering a target, plus the
-    // bonuses the set misses or holds too much of. The bottom row is the levels
-    // that answer the targets themselves, so it carries no sign.
+    // Signed rows on top, the levels answering their targets below.
     const signed = document.createElement("div");
     const parts = totals(signed, row);
     const wanted = document.createElement("div");
     wanted.className = "picked";
     bonusLines(wanted, row.wanted);
     bonuses.append(signed, wanted);
-    // The effects column restates the same totals with what each is worth, so a
-    // reader who wants the numbers does not have to look them up. It keeps the
-    // same two rows, one line per entry, so each line reads across from the
-    // bonus beside it.
+    // The effects column restates the same rows, one line per entry.
     const effectCell = document.createElement("td");
     effectCell.className = "effectcol";
     const signedEffect = document.createElement("div");
@@ -146,18 +118,14 @@ function paintResults() {
     wantedEffect.className = "picked";
     effects(wantedEffect, row.wanted, false);
     effectCell.append(signedEffect, wantedEffect);
-    // The bonuses column sorts by the combination itself rather than by its
-    // text: one number per bonus, in the canonical order, holding the level the
-    // set totals. Sets with the same bonuses then sit next to each other however
-    // the names happen to read. The effects column holds the same totals, so it
-    // sorts by the same key.
+    // Both columns sort by the totals themselves, not by their text.
     const key = JSON.stringify(comboKey(row));
     bonuses.dataset.sort = key;
     effectCell.dataset.sort = key;
     tr.append(pieces, bonuses, effectCell);
     return tr;
   });
-  // The search already returns its ranking, so that order is the tie-break.
+  // The search ranking is the tie-break.
   rows.forEach((row, i) => { row.dataset.orig = String(i); });
   const start = page * view.pageSize;
   const shown = sortRows($("resultsTable"), rows).slice(start, start + view.pageSize);
@@ -171,15 +139,12 @@ function paintPager(id, page, pages) {
   const single = pages < 2;
   const box = $(id);
   box.hidden = single;
-  // Every state is set each time, even while hidden, so a leftover disabled state
-  // from an earlier result set cannot survive.
+  // Every state is set each time, so a stale disabled flag cannot survive.
   $(id + "Prev").disabled = single || page <= 0;
   $(id + "Next").disabled = single || page >= pages - 1;
   $(id + "Label").textContent = single ? "" : "Page " + (page + 1) + " of " + pages;
 }
 
-// The steppers are plain buttons in the page; their − and + marks are drawn here
-// so the icons live in one place instead of in the markup.
 function paintSteppers() {
   const marks = {
     pickDown: "minus", pickUp: "plus",
@@ -190,16 +155,11 @@ function paintSteppers() {
   for (const id in marks) $(id).append(icon(marks[id]));
 }
 
-// The comparator and the value are one joined control. The comparator shows a
-// word only while the value is a number; on No and Any it steps aside and the
-// value takes the whole width, so the row never changes size.
+// The comparator and value as one joined control; the comparator hides on No/Any.
 function bonusPicker(bonus, effectCell, countCell) {
   const picker = document.createElement("span");
   picker.className = "bonus";
 
-  // The previews beside the picker: what the target level is worth, and how many
-  // entries it takes to reach it. Both follow the target rather than the level, so
-  // "No" and "Any" are described too.
   const paintEffect = (level) => {
     effectCell.textContent = level ? currentVariant().effect(bonus.name, level) : "";
     countCell.textContent = Catalog.bonusCount(bonus.target, currentVariant().tops[bonus.name], bonus.max);
@@ -231,8 +191,6 @@ function bonusPicker(bonus, effectCell, countCell) {
     const opt = document.createElement("option");
     opt.value = value;
     opt.textContent = Catalog.label(value);
-    // The numeral carries its quality color in the open list as well as in the
-    // closed box, so the level's tier is visible before it is picked.
     const level = Number(value);
     if (level) opt.dataset.q = String(Catalog.quality(level));
     sel.append(opt);
@@ -253,19 +211,12 @@ function bonusPicker(bonus, effectCell, countCell) {
     sel.classList.toggle("pos", numeric);
     sel.classList.toggle("neg", bonus.target === "no");
     sel.classList.toggle("idle", bonus.target === "any");
-    // The box itself takes the quality color of the level it holds, so a row's
-    // tier is readable without opening anything.
     if (numeric && level) sel.dataset.q = String(Catalog.quality(level));
     else delete sel.dataset.q;
-    // Say what the target level is worth, so the row reads without the game's
-    // table beside it.
     sel.title = numeric ? currentVariant().effect(bonus.name, level) : "";
-    // A total cannot climb past the cap, so at the highest level "At Least" and
-    // "Exactly" name the same range. The box says Exactly there, which is the
-    // strongest thing that level can be held to, and the At Least entry is
-    // disabled rather than offered as a choice that would change nothing. The
-    // target itself keeps whatever comparator it had, so stepping back down to a
-    // level where the two differ returns to the one the user was already on.
+    // A total cannot pass the cap, so at the highest level At Least and Exactly
+    // mean the same. Show Exactly and disable At Least; the stored comparator is
+    // left alone, so stepping back down restores it.
     const capped = numeric && level >= bonus.max;
     opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
     for (const opt of opSel.options) {
@@ -305,8 +256,7 @@ function bonusPicker(bonus, effectCell, countCell) {
 function paintBonusPicker() {
   const body = $("bonusRows");
   body.innerHTML = "";
-  // A variant whose bonuses are not known yet has nothing to target. Saying so
-  // is better than an empty table that looks like a loading failure.
+  // A variant with no bonuses yet has nothing to target; say so.
   if (!view.ui.targets.length) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");

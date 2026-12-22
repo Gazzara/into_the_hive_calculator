@@ -1,24 +1,19 @@
 :root {
   color-scheme: dark;
-  /* Reserve the scrollbar on every tab, so switching to a taller one does not
-     shift the centered layout sideways. */
+  /* Reserve the scrollbar so a taller tab does not shift the layout. */
   scrollbar-gutter: stable;
 
-  /* One spacing scale, used everywhere. Anything that needs a gap, margin or
-     padding picks the nearest step instead of inventing a value. */
+  /* One spacing scale, used everywhere. */
   --gap-xs: 4px;   /* parts of one control */
   --gap-sm: 8px;   /* controls within a row */
   --gap-md: 12px;  /* rows within a section */
   --gap-lg: 16px;  /* sections within a block */
   --gap-xl: 24px;  /* blocks and major headings */
 
-  /* Two control sizes and no more: the working size for anything the user
-     operates, and a compact size for utility buttons. */
   --ctl-h: 1.75rem;     /* 28px */
   --ctl-h-sm: 1.5rem;   /* 24px */
 
-  /* The comparator and value selects sit joined with their borders overlapped,
-     so the pair is one pixel narrower than the two widths added together. */
+  /* The two selects overlap by a pixel, so the pair is one pixel narrower. */
   --op-w: 5.4rem;
   --target-w: 3.4rem;
   --joined-w: calc(var(--op-w) + var(--target-w) - 1px);
@@ -60,9 +55,7 @@ header {
 .head-actions button { height: var(--ctl-h-sm); padding: 0 9px; font-size: 12px; }
 h1 { font-size: 20px; font-weight: 600; margin: 0; }
 h2 { font-size: 15px; font-weight: 600; margin: 0 0 var(--gap-md); }
-/* A note under a heading. Muted and small so it stays secondary to the table it
-   describes, and full width so it wraps with that table rather than forming a
-   narrow column inside a wide panel. */
+/* A note under a heading. */
 .hint {
   color: var(--muted);
   font-size: 12px;
@@ -70,18 +63,14 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 var(--gap-md); }
   padding-left: var(--gap-lg);
 }
 .hint li + li { margin-top: var(--gap-xs); }
-/* A reference to a control elsewhere on the page. It is a link, so it takes the
-   accent color and an underline on hover, and reads as something to follow
-   rather than as part of the sentence. */
+/* A link to a control elsewhere on the page. */
 a.jump {
   color: var(--accent);
   text-decoration: none;
   border-bottom: 1px dotted currentColor;
 }
 a.jump:hover { border-bottom-style: solid; }
-/* A heading that follows another heading gets a real gap above it, so stacked
-   headings do not read as one lump. A heading opening a section that already
-   has its own rule above it does not need the extra. */
+/* Stacked headings get a real gap above. */
 h2 + h2 { margin-top: var(--gap-xl); }
 #status { color: var(--muted); font-size: 13px; }
 #toast {
@@ -109,8 +98,7 @@ h2 + h2 { margin-top: var(--gap-xl); }
   margin: 0 0 var(--gap-md);
 }
 .controls.below { margin-bottom: var(--gap-lg); }
-/* A controls row directly under a table needs its own gap above; the table's
-   last border would otherwise sit flush against the buttons. */
+/* Gap above a controls row that follows a table. */
 table + .controls { margin-top: var(--gap-md); }
 .push { margin-left: auto; }
 .block {
@@ -118,37 +106,25 @@ table + .controls { margin-top: var(--gap-md); }
   border: 1px solid var(--line);
   padding: var(--gap-lg);
   margin: var(--gap-lg) 0 var(--gap-xl);
-  /* The block fills the column rather than hugging its content, so the results
-     table inside it can be told to fit rather than to run past the edge. A
-     table that still cannot fit scrolls inside the block, which keeps the page
-     itself free of sideways scrolling. */
+  /* The block fills the column; a table that cannot fit scrolls inside it. */
   width: 100%;
   overflow-x: auto;
 }
-/* A heading that opens a section inside a block gets the same rule and the same
-   spacing as the results section, so every section boundary in a block reads the
-   same way: one step larger above the rule than below it. */
+/* Section headings share the results section rule and spacing. */
 h2.divided {
   margin-top: var(--gap-xl);
   padding-top: var(--gap-md);
   border-top: 1px solid var(--line);
 }
-/* The results sit under the target table inside the same block, separated by a
-   rule rather than a second panel. The gap above the rule is one step larger
-   than the gap below it, so the rule reads as opening the results rather than
-   closing the controls above it. */
+/* Results sit under the target table, opened by a rule. */
 .results {
   margin-top: var(--gap-xl);
   padding-top: var(--gap-md);
   border-top: 1px solid var(--line);
 }
 .results > h2 { margin-top: 0; }
-/* The status list under the Output Results heading, quiet enough to read as a
-   note on the heading rather than a second heading. It keeps the browser's
-   bullets so it matches the notes on the other tabs. */
-/* The result report is one line rather than a list, so it carries no marker and
-   no list indent: the marker would put a bullet in front of a sentence that is
-   meant to read as a status line. */
+/* The status line under Output Results. */
+/* One line, so no marker or indent. */
 .results > .status {
   font-size: 12px;
   color: var(--muted);
@@ -156,8 +132,7 @@ h2.divided {
   padding-left: 0;
   list-style: none;
 }
-/* An author display rule beats the browser's [hidden] rule, so the attribute has
-   to be honored here by hand or the pager never goes away. */
+/* An author display rule beats [hidden], so hide by hand. */
 .pager[hidden] { display: none; }
 .pager {
   display: flex;
@@ -178,9 +153,7 @@ input, button, select {
   border-radius: 4px;
   padding: 0 8px;
 }
-/* Buttons and fields carry the working height everywhere, so a row of mixed
-   controls lines up without each one being adjusted by hand. A checkbox is the
-   one control that keeps its native size. */
+/* Working height for every control; a checkbox keeps its native size. */
 input, button, select { height: var(--ctl-h); }
 input[type="checkbox"] { height: auto; margin: 0; }
 input[type="number"] { width: 4.5rem; }
@@ -225,8 +198,7 @@ select.target {
 }
 select.target::-ms-expand { display: none; }
 select.target.pos { color: #6dca86; background: #1a2820; border-color: #2d4a38; }
-/* A numeric target takes the color of its level's quality, which is the same
-   color the numeral is drawn in. */
+/* A numeric target takes its level's quality color. */
 select.target.pos[data-q] {
   color: var(--q);
   background: var(--q-bg);
@@ -234,16 +206,13 @@ select.target.pos[data-q] {
 }
 select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
 select.target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
-/* The effect preview beside the picker. It is a fixed-width column so the rows
-   line up even though the wording differs from one bonus to the next. */
+/* The effect preview, in a fixed-width column. */
 td.effect { color: var(--muted); font-size: 12px; white-space: nowrap; }
 td.effect:empty::after { content: "\2014"; opacity: 0.3; }
-/* How many entries the target takes. Centred over a fixed-width column so the
-   counts read down, with tabular figures so a range and a single number align. */
+/* The entry count, tabular and centred. */
 td.count, th.count { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.count { color: var(--muted); font-size: 12px; }
-/* The target picker's headings sit over controls rather than text, so they are
-   centred on the columns they name. */
+/* Headings centred over the controls they name. */
 #bonusTable th { text-align: center; }
 .bonus { display: inline-flex; align-items: center; gap: var(--gap-xs); vertical-align: middle; }
 .bonus button {
@@ -263,15 +232,11 @@ td.count { color: var(--muted); font-size: 12px; }
 .bonus button:disabled { cursor: default; opacity: 0.35; }
 .joined { display: inline-flex; align-items: stretch; }
 .joined select { border-radius: 0; }
-/* Overlap the shared border, but only while both selects are on screen. A
-   hidden comparator still matches the sibling selector, and the -1px would
-   then pull the value out past its group. */
+/* Overlap the shared border only while both selects show. */
 .joined:not(.wide) select + select { margin-left: -1px; }
 .joined select:first-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
 .joined select:last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
-/* On No and Any the comparator has nothing to say, so it steps aside and the
-   value takes the whole width. Both states measure --joined-w, which is what
-   keeps the row from resizing as the target changes. */
+/* On No and Any the value takes the whole width; both states measure --joined-w. */
 .joined.wide select.op { display: none; }
 .joined.wide select.target {
   width: var(--joined-w);
@@ -318,8 +283,7 @@ button.drop {
 button.drop svg { display: block; width: 14px; height: 14px; }
 .presets { flex-wrap: wrap; }
 #presetName, #presetRename { width: 8rem; }
-/* The list already sits in a flex row, whose gap spaces it from the Save button.
-   A margin here would add to that gap and make one pair wider than the rest. */
+/* The flex gap already spaces this from Save. */
 #presetList { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
 .preset { display: inline-flex; border-radius: 999px; overflow: hidden; }
 .preset button {
@@ -358,33 +322,27 @@ button.drop svg { display: block; width: 14px; height: 14px; }
 .controls.after { margin-top: var(--gap-lg); }
 table { width: 100%; border-collapse: collapse; }
 table.fit { width: max-content; }
-/* One cell rhythm for every table: equal vertical padding, and horizontal
-   padding from the same gap scale so columns line up across tables. */
+/* One cell rhythm for every table. */
 th, td {
   text-align: left;
   padding: var(--gap-sm);
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
-/* The last row's rule would sit on the block's bottom edge and read as a double
-   border, so it is dropped. */
+/* The last row keeps no bottom rule. */
 tbody tr:last-child td { border-bottom: 0; }
 table.fit th, table.fit td { white-space: nowrap; }
 table.fit th:first-child, table.fit td:first-child { padding-left: 0; }
 table.fit th:last-child, table.fit td:last-child { padding-right: 0; }
 
-/* The target picker is a dense list of one control per row, so it gets a tighter
-   rhythm than a data table: the control is already 28px, and the usual 8px of
-   cell padding above and below would make every row 45px tall. */
+/* The target picker gets a tighter rhythm than a data table. */
 #bonusRows td, #bonusRows th { padding-top: var(--gap-xs); padding-bottom: var(--gap-xs); }
 /* The stats rows are plain text, so they can sit tighter still. */
 #augmentStatsTable td { padding-top: var(--gap-xs); padding-bottom: var(--gap-xs); }
 th { color: var(--muted); font-weight: 600; font-size: 12px; }
 th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 th.sortable:hover { color: var(--text); }
-/* The sort arrow is always laid out, just transparent until its column is the
-   one sorted. Adding it on click would widen the header and shift the whole
-   table sideways every time a column is picked. */
+/* The sort arrow is always laid out, only transparent. */
 th.sortable::after {
   content: " \25b2";
   color: transparent;
@@ -393,21 +351,12 @@ th.sortable[data-dir="1"]::after { color: var(--accent); }
 th.sortable[data-dir="-1"]::after { content: " \25bc"; color: var(--accent); }
 td.ids, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* The stats table has three "Bonus" columns that are often empty. With
-   automatic layout each one is sized to the word "Bonus" in the header, so a
-   blank column reserves as much room as a filled one and the columns end up
-   ragged. Fixed layout gives all three the same width whether or not they hold
-   a bonus, so the grid stays square as rows change. The widths are small on
-   purpose: under fixed layout they are the real column widths, not minimums. */
+/* Fixed layout keeps the three Bonus columns equal whether filled or not. */
 #augmentStatsTable { table-layout: fixed; width: max-content; }
-/* Chips carry their own padding and background, so the cells need enough room
-   for the longest of them and the overflow rules must not clip the box. */
+/* Room for the longest chip, without clipping it. */
 #augmentStatsTable th, #augmentStatsTable td { overflow: hidden; text-overflow: ellipsis; }
 #augmentStatsTable td:nth-child(n+3):nth-child(-n+5) { overflow: visible; }
-/* Counts are one or two characters, but their headers ("Occurrences",
-   "(excluded)") are long words. Rather than widen two columns to fit a header,
-   the header wraps and the columns stay narrow, which is where the table's
-   excess width was coming from. */
+/* Headers wrap so the count columns stay narrow. */
 #augmentStatsTable th:nth-child(-n+2),
 #augmentStatsTable td:nth-child(-n+2) { width: 4.5rem; text-align: center; }
 #augmentStatsTable th:nth-child(-n+2) {
@@ -418,55 +367,40 @@ td.ids, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #augmentStatsTable th:nth-child(n+3):nth-child(-n+5),
 #augmentStatsTable td:nth-child(n+3):nth-child(-n+5) { width: 9.5rem; }
 #augmentStatsTable th:last-child, #augmentStatsTable td:last-child { width: 3rem; }
-/* Results read as a dense table rather than a set of colored objects, so the
-   chips keep their quality-colored numerals but drop the fill behind them. */
+/* Results keep the numeral color but drop the chip fill. */
 #resultsTable .chip {
   background: transparent;
   padding: 0;
   gap: 0.25em;
   white-space: nowrap;
 }
-/* The table fits the block instead of running past it, so the page never scrolls
-   sideways to reach a column. Layout is automatic rather than fixed, because the
-   augments column has to take exactly the width its content needs and no more.
-   The bonuses column takes whatever is left and folds between its entries; the
-   effects column is kept as narrow as its content allows and folds too. */
+/* The table fits the block; the augments column takes exactly what it needs. */
 #resultsTable { width: 100%; }
 #resultsTable td.pieces, #resultsTable td.pieces > div { white-space: nowrap; }
 #resultsTable td.pieces { width: 1%; }
-/* A rule between the set and what it totals, so the eye can stop reading the
-   augments and start reading their sum. Drawn on the cell rather than as a
-   border on the table, so it runs the full height of the row. */
+/* A rule between the set and its total, drawn on the cell. */
 #resultsTable td.fxcol { box-shadow: inset 1px 0 0 var(--line); padding-left: var(--gap-md); }
 #resultsTable th:nth-child(2) { box-shadow: inset 1px 0 0 var(--line); padding-left: var(--gap-md); }
-/* The two text columns fold between their entries, never inside one, so a sign, a
-   bonus name and its level stay on one line. Both put every entry on its own line
-   at the same height, so the stacks stay in step and a row reads straight across. */
+/* Both text columns fold between entries, never inside one. */
 #resultsTable td.fxcol, #resultsTable td.effectcol { white-space: normal; }
 #resultsTable td.fxcol .entry,
 #resultsTable td.effectcol .entry {
   white-space: nowrap;
   display: block;
-  /* One height for both columns: their type sizes differ, so a relative line
-     height would give them different heights and the stacks would drift. */
+  /* One fixed line height for both columns. */
   height: 18px;
   line-height: 18px;
 }
 #resultsTable th:nth-child(2), #resultsTable td:nth-child(2) { width: 100%; }
 #resultsTable th:nth-child(3), #resultsTable td:nth-child(3) { width: 1%; }
-/* The effects column is the quiet one: it restates the bonuses in numbers, so it
-   sits back rather than competing with the names beside it. */
+/* The effects column sits back behind the names. */
 td.effectcol { color: var(--muted); font-size: 11px; }
-/* A shortfall has no effect to show, so its line stays empty but keeps its height,
-   or the lines below would ride up and stop matching the column beside them. */
+/* A shortfall keeps its line height with no effect. */
 td.effectcol .entry.blank::after { content: "\00a0"; }
-/* A plus or minus in the totals row, coloured the way the discrepancy column
-   used to colour it. */
+/* The plus or minus in the totals row. */
 .fxcol b.plus { color: #6dca86; }
 .fxcol b.minus { color: #e06a6a; }
-/* How a combined total was reached, e.g. "(IV+IV, II wasted)", kept beside the
-   level it explains rather than drifting onto its own line. Muted, because a
-   partly wasted level is a detail rather than a problem. */
+/* How a combined total was reached, e.g. (IV+IV, II wasted). */
 .parts { white-space: nowrap; color: var(--muted); }
 .fxcol .picked { font-size: 11px; margin-top: 2px; }
 .fx-red { color: #e06a6a; }
@@ -475,25 +409,17 @@ td.effectcol .entry.blank::after { content: "\00a0"; }
 .fx-blue { color: #7eb6ef; }
 .fx-purple { color: #c58be8; }
 select option { background: #101218; color: var(--text); }
-/* A level's numeral keeps its quality color inside the open list as well, so the
-   tiers are visible before one is picked. No, Any and the comparators have no
-   level, so they keep the plain text color rather than inheriting the closed
-   box's quality color. */
+/* The numeral keeps its quality color in the open list too. */
 select option[data-q] { color: var(--q); }
 
-/* Quality is the level a bonus is held at. The six tiers are white, green, blue,
-   purple, yellow, then red for anything higher, and each one paints the level
-   numeral and the box it sits in. --q-bg is deliberately a strong tint rather
-   than a hint: the box itself has to say the tier at a glance, so the color is
-   mixed toward the tier color rather than away from the panel. */
+/* The six quality tiers, each painting its numeral and box. */
 [data-q="1"] { --q: #ffffff; --q-bg: #4d525f; --q-line: #626879; }
 [data-q="2"] { --q: #8bf0a6; --q-bg: #1d5c31; --q-line: #2a7a44; }
 [data-q="3"] { --q: #9dcfff; --q-bg: #1b4675; --q-line: #275f9c; }
 [data-q="4"] { --q: #dca8ff; --q-bg: #4d2f6b; --q-line: #67418c; }
 [data-q="5"] { --q: #ffdf7a; --q-bg: #6b571a; --q-line: #8a7124; }
 [data-q="6"] { --q: #ff8a8a; --q-bg: #6e2727; --q-line: #8f3434; }
-/* Name and level in one tight box tinted by the level's quality, with the numeral
-   in the brighter quality color. No border, so the fill carries the tier. */
+/* Name and level in one box tinted by quality; no border. */
 .chip {
   display: inline-flex;
   align-items: baseline;
@@ -508,10 +434,7 @@ select option[data-q] { color: var(--q); }
   font-weight: 700;
   color: var(--q, inherit);
 }
-/* A bonus entry on an augment row: the bonus name, then its level. The whole pair
-   takes the level's quality fill, so a row reads as a row of tiers at a glance.
-   There is no border, so the two halves are separated by a seam of the panel color
-   instead of a border on each half. */
+/* A bonus entry on an augment row, split by a seam of panel color. */
 .joined.slot { background: var(--q-bg, #101218); border-radius: 4px; }
 .joined.slot select { border-color: transparent; background: transparent; }
 .joined.slot select.fx { width: var(--slot-w); }
@@ -528,11 +451,9 @@ select option[data-q] { color: var(--q); }
   -moz-appearance: none;
 }
 .joined.slot select.level::-ms-expand { display: none; }
-/* The level numeral is drawn in its own quality color, brighter than the fill
-   behind it, so the tier is legible even where the fill is strong. */
+/* The numeral in a brighter quality color than its fill. */
 .joined.slot select.level[data-q] { color: var(--q); }
-/* A seam between the name and the level, drawn as a gap in the fill so the two
-   halves still read as one control. */
+/* A seam between the name and the level. */
 .joined.slot:not(.wide) select + select {
   margin-left: 0;
   box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.35);
@@ -540,8 +461,7 @@ select option[data-q] { color: var(--q); }
 .joined.slot select:first-child { border-radius: 4px 0 0 4px; }
 .joined.slot select:last-child { border-radius: 0 4px 4px 0; }
 .joined.slot select:focus-visible { outline: 1px solid var(--q, var(--accent)); outline-offset: -1px; }
-/* A blank slot has no level, so it has no quality either: the pair falls back to
-   the plain field fill and the level steps aside. */
+/* A blank slot falls back to the plain field fill. */
 .joined.slot.wide { background: transparent; }
 .joined.slot.wide select.fx {
   width: calc(var(--slot-w) + var(--level-w) - 1px);
@@ -601,9 +521,7 @@ button.clear:hover { color: var(--text); background: transparent; }
 button.stale { border-color: var(--accent); color: var(--accent); }
 .tabs { display: flex; gap: var(--gap-sm); margin: var(--gap-xs) 0 0; }
 .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
-/* The second row of tabs belongs to the pane below it rather than to the shell,
-   so it is quieter than the row above: no panel, no accent fill, just an
-   underline on the one in view. */
+/* The sub-tabs row is quieter than the variant row. */
 .subtabs {
   display: flex;
   gap: var(--gap-lg);
@@ -625,9 +543,7 @@ button.stale { border-color: var(--accent); color: var(--accent); }
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
-/* The panes under the sub-tabs sit close to the row above them, which already
-   carries the rule. */
+/* The panes sit close to the row above. */
 .subtabs ~ div > .block { margin-top: var(--gap-lg); }
-/* The browser's [hidden] rule loses to the author rules above, so the pane is
-   hidden by hand or the inactive one keeps its space. */
+/* [hidden] loses to the rules above, so hide by hand. */
 main > div[hidden] { display: none; }

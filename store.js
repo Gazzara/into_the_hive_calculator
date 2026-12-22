@@ -20,9 +20,7 @@ var Store = (function () {
     return cleanInt(value, 0, 0, Infinity);
   }
 
-  // Whatever a save or an import held, boiled down to a target this bonus can
-  // actually take. Anything in an older shape has already been rewritten by
-  // Migrate, so a value that is still unrecognised here is simply not a target.
+  // A target this bonus can actually take; anything else becomes "any".
   function cleanTarget(value, max) {
     var allowed = Catalog.targetOptions(max);
     if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
@@ -32,9 +30,6 @@ var Store = (function () {
   function cleanAugments(variant, rows) {
     var out = [];
     (rows || []).forEach(function (aug) {
-      // Older shapes are rewritten by Migrate before this runs, so a slot here
-      // is always either blank or a name and level already. A bonus that this
-      // variant does not carry is dropped rather than kept as an unknown name.
       var held = aug.bonuses || [];
       var bonuses = held.map(function (slot) {
         return slot ? variant.slot(slot.name, slot.level) : null;
@@ -49,10 +44,8 @@ var Store = (function () {
     return out;
   }
 
-  // A variant's presets. An absent value is the only thing that seeds the
-  // defaults: it means the file predates this variant's presets, or there is no
-  // file yet. An empty list is a choice rather than an absence, so a user who
-  // deleted every preset keeps an empty list instead of finding them back.
+  // Only an absent value seeds the defaults. An empty list is a choice, so a user
+  // who deleted every preset keeps them deleted.
   function cleanPresets(variant, raw) {
     if (raw === undefined || raw === null) return JSON.parse(JSON.stringify(variant.presets));
     if (!Array.isArray(raw)) return [];
@@ -92,9 +85,7 @@ var Store = (function () {
     };
   }
 
-  // Every variant's settings and inventory, so switching between them keeps what
-  // each one held. A variant is independent all the way down: its own pick, its
-  // own allowances, its own targets and presets.
+  // Each variant keeps its own pick, allowances, targets, and presets.
   function cleanVariant(variant, raw) {
     var ui = raw && raw.ui && typeof raw.ui === "object" ? raw.ui : {};
     var data = raw && raw.data && typeof raw.data === "object" ? raw.data : {};
@@ -129,15 +120,12 @@ var Store = (function () {
     return clean(Migrate.config(raw));
   }
 
-  // Whatever was saved or imported, filled out so a partial or malformed file
-  // still yields a usable state.
+  // A partial or malformed file still yields a usable state.
   function clean(raw) {
     var ui = raw && raw.ui && typeof raw.ui === "object" ? raw.ui : {};
     var data = raw && raw.data && typeof raw.data === "object" ? raw.data : {};
     var variants = data.variants && typeof data.variants === "object" ? data.variants : {};
     var out = {
-      // Stamped so the next load can tell this file is already in the current
-      // shape, rather than having to guess from the data.
       version: Migrate.VERSION,
       ui: {
         sub: SUBS.indexOf(ui.sub) >= 0 ? ui.sub : "inventory",
@@ -160,9 +148,8 @@ var Store = (function () {
     }
   }
 
-  // Everything the user configured, in a form that can move between machines:
-  // every variant's targets, allowances, presets, and inventory. The active tab
-  // is left out because it is not configuration.
+  // Everything configurable, for moving between machines. The active tab is left
+  // out because it is not configuration.
   function exportJSON() {
     var variants = {};
     Catalog.VARIANTS.forEach(function (variant) {
@@ -188,8 +175,7 @@ var Store = (function () {
     }, null, 2) + "\n";
   }
 
-  // Replaces the current configuration with one read from a file. The tab and
-  // variant in view are kept, so importing does not move the user.
+  // Importing keeps the pane and variant in view, since those are not config.
   function importJSON(text) {
     var raw;
     try {
@@ -200,12 +186,8 @@ var Store = (function () {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     if (raw.format !== undefined && raw.format !== FORMAT) return false;
     if (!raw.ui && !raw.data) return false;
-    // What is in view is not part of a configuration, so importing leaves the
-    // user on the pane and the variant they were already looking at.
     var sub = state.ui.sub;
     var variant = state.ui.variant;
-    // Migrated before it is cleaned, so an import from an older export lands in
-    // the same shape as one written today.
     state = clean(Migrate.config(raw));
     state.ui.sub = sub;
     state.ui.variant = variant;
@@ -245,8 +227,6 @@ var Store = (function () {
       data: { augments: held.data.augments },
       stale: cache.stale,
       results: found,
-      // The page of results on screen. Only this slice becomes rows, so the table
-      // never grows past a page however many sets matched.
       page: pageOf(found),
       pageSize: PAGE
     };
@@ -260,10 +240,8 @@ var Store = (function () {
     return Math.min(pageCount(found.rows.length, PAGE) - 1, Math.max(0, cache.page));
   }
 
-  // Recompute unless the user turned auto-calculate off, in which case the old
-  // results are only marked out of date until the Calculate button is pressed.
-  // Fresh results always start on the first page, since the old page number
-  // would point into a list that no longer exists.
+  // With auto-calculate off, old results are only marked stale until Calculate
+  // is pressed. Fresh results always start on page one.
   function refresh(calc) {
     var held = current();
     if (calc || held.ui.autoCalc || cache.results === null) {
@@ -293,7 +271,7 @@ var Store = (function () {
     variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
   }
 
-  // Allowance kinds the UI can move, by the name the op carries.
+  // Allowance kinds the UI can move, keyed by the name the op carries.
   var ALLOWANCES = { include: "allowInclude", exclude: "allowExclude", overflow: "allowOverflow" };
 
   function apply(op) {
@@ -324,11 +302,10 @@ var Store = (function () {
         cache.page = cleanInt(op.page, 0, 0, Infinity);
         break;
       case "tab":
-        // The tab is the variant, so switching tabs switches inventories.
+        // The tab is the variant, so switching tabs switches inventories. Results
+        // belong to the variant they were computed for.
         if (Catalog.VARIANTS.some(function (row) { return row.id === op.tab; })) {
           state.ui.variant = op.tab;
-          // Results belong to the variant they were computed for, so the new one
-          // starts from its own inventory rather than showing the old list.
           cache.results = null;
           refresh(false);
         }
@@ -378,8 +355,8 @@ var Store = (function () {
     return save();
   }
 
-  // Returns whether the change can affect a search. A note cannot, so typing one
-  // does not throw away the results that are already on screen.
+  // Whether the change can affect a search. A note cannot, so typing one keeps
+  // the results already on screen.
   function augment(variant, op, data) {
     var aug = data.augments[Number(op.i)];
     if (!aug) return false;
