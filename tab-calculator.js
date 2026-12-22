@@ -1,6 +1,10 @@
 // Targets, presets, and the result table.
 let presetEditing = null;
 
+// Half-typed preset names, per variant, so switching variants does not carry one
+// across. In memory only: a draft is not configuration.
+const presetDrafts = {};
+
 // One number per bonus in canonical order, for sorting a column of combinations.
 function comboKey(row) {
   const key = new Array(currentVariant().bonuses.length).fill(0);
@@ -285,6 +289,7 @@ function paintBonusPicker() {
 function paintPresets() {
   const box = $("presetList");
   box.innerHTML = "";
+  $("presetName").value = presetDrafts[view.ui.variant] || "";
   for (const name of view.ui.presets) {
     const wrap = document.createElement("span");
     wrap.className = "preset";
@@ -292,6 +297,7 @@ function paintPresets() {
     load.type = "button";
     load.textContent = name;
     load.addEventListener("click", () => {
+      presetDrafts[view.ui.variant] = name;
       $("presetName").value = name;
       act({ op: "preset", action: "load", name }, "all");
     });
@@ -343,12 +349,16 @@ function wirePick() {
 function wireCalculator() {
   paintSteppers();
   clearOn($("clearPresetName"), $("presetName"));
+  $("presetName").addEventListener("input", () => {
+    presetDrafts[view.ui.variant] = $("presetName").value;
+  });
   wirePick();
   wireAllow("allowInclude", "include");
   wireAllow("allowExclude", "exclude");
   wireAllow("allowOverflow", "overflow");
 
   $("resetTargets").addEventListener("click", () => {
+    presetDrafts[view.ui.variant] = "";
     $("presetName").value = "";
     act({ op: "clear" }, "all");
   });

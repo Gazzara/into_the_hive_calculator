@@ -68,13 +68,13 @@ var Catalog = (function () {
       return { name: bonusName, level: Math.min(bonus.top, n) };
     }
 
-    // The level at which a bonus first shows `amount`.
+    // Reads the first number in an effect, so "3-stud fire for 4 s" is level 1 at 3.
     function levelOf(bonusName, amount) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
       for (var i = 0; i < bonus.text.length; i++) {
-        var shown = Number(String(bonus.text[i]).replace(/[^0-9.\-]/g, ""));
-        if (shown === amount) return i + 1;
+        var found = String(bonus.text[i]).match(/-?[0-9]+(?:\.[0-9]+)?/);
+        if (found && Number(found[0]) === amount) return i + 1;
       }
       return null;
     }
@@ -92,26 +92,35 @@ var Catalog = (function () {
       presets: []
     };
     variant.presets = (defaults || []).map(function (row) {
-      return defaultPreset(variant, row[0], row[1]);
+      return defaultPreset(variant, row[0], row[1], row[2]);
     });
     return variant;
   }
 
-  // A build is [bonus, amount] pairs; anything left out is "Any".
-  function defaultPreset(variant, name, build) {
+  // A build is [bonus, amount] pairs; anything left out is "Any". An amount of
+  // "no" rules the bonus out. `options` overrides the standing allowances.
+  function defaultPreset(variant, name, build, options) {
     var targets = {};
     variant.bonuses.forEach(function (bonus) { targets[bonus.name] = "any"; });
     build.forEach(function (row) {
+      if (row[1] === "no") {
+        targets[row[0]] = "no";
+        return;
+      }
       var level = variant.levelOf(row[0], row[1]);
       if (!level) return;
       targets[row[0]] = "=" + level;
     });
+    var extra = options || {};
+    function allow(key, fallback) {
+      return extra[key] === undefined ? fallback : extra[key];
+    }
     return {
       name: name,
       pick: PICK,
-      allowInclude: 1,
-      allowExclude: 0,
-      allowOverflow: 0,
+      allowInclude: allow("allowInclude", 1),
+      allowExclude: allow("allowExclude", 0),
+      allowOverflow: allow("allowOverflow", 0),
       targets: targets
     };
   }
@@ -172,8 +181,35 @@ var Catalog = (function () {
       ] },
       { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments" },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
+    ], [
+      ["Throwing Axe", [
+        ["Effect Duration", "no"],
+        ["Recharge", -50],
+        ["Blast Radius", "no"],
+        ["Throwable Damage", 60],
+        ["Lingering Fire", 4],
+        ["Cluster", 5],
+        ["Extra Charge", 1]
+      ], { allowOverflow: 1 }],
+      ["Cryo Canister", [
+        ["Effect Duration", 90],
+        ["Recharge", -50],
+        ["Blast Radius", 50],
+        ["Throwable Damage", "no"],
+        ["Lingering Fire", "no"],
+        ["Cluster", 5],
+        ["Extra Charge", 1]
+      ]],
+      ["Lure Beacon", [
+        ["Effect Duration", 90],
+        ["Recharge", -50],
+        ["Blast Radius", 50],
+        ["Throwable Damage", "no"],
+        ["Lingering Fire", 4],
+        ["Cluster", "no"],
+        ["Extra Charge", 1]
+      ], { allowOverflow: 1 }]
     ]),
-
     table("demolition", "Demolition", []),
     table("melee", "Melee", [])
   ];
