@@ -38,6 +38,15 @@ var Catalog = (function () {
     return rows;
   }
 
+  // Every list of bonuses reads in this color order.
+  var COLORS = ["red", "orange", "green", "blue", "purple"];
+
+  function byColor(a, b) {
+    var left = COLORS.indexOf(a.color);
+    var right = COLORS.indexOf(b.color);
+    return (left < 0 ? COLORS.length : left) - (right < 0 ? COLORS.length : right);
+  }
+
   var OPS = [
     { id: "<=", label: "At Most" },
     { id: "=", label: "Exactly" },
@@ -46,6 +55,7 @@ var Catalog = (function () {
 
   function table(id, name, rows, defaults) {
     expand(rows);
+    rows.sort(byColor);
     var order = {};
     var caps = {};
     var tops = {};
@@ -224,9 +234,9 @@ var Catalog = (function () {
       { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%" },
       { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
       { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%" },
-      { name: "Bloodfuel", color: "green", text: ["25% of the tank a kill"] },
-      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second" },
       { name: "Seismic Strike", color: "purple", text: ["6-stud shockwave on rock"] },
+      { name: "Bloodfuel", color: "purple", text: ["25% of the tank a kill"] },
+      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second" },
       { name: "Aftershock", color: "purple", text: ["A second, smaller blast"] },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ], [

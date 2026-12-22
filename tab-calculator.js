@@ -48,7 +48,7 @@ function paintResults() {
     const total = found.total != null ? found.total : count;
     // A limit lets some misses through, so a surplus entry still counts as loose.
     const loose = found.rows.some((row) => row.minus.length || row.outside);
-    const sets = total === 1 ? "one set" : total.toLocaleString() + " sets";
+    const sets = total.toLocaleString() + (total === 1 ? " set" : " sets");
     say(["Found " + sets + (loose ? ", allowing unmet targets." : " that meet every target.")]);
     if (total > count) {
       say(["Kept the best " + count.toLocaleString() + "."]);
@@ -96,12 +96,21 @@ function paintResults() {
     const tr = document.createElement("tr");
     const pieces = document.createElement("td");
     pieces.className = "pieces";
+    // Tint each entry that fed a surplus or shortfall. A bonus with no target is
+    // signed in the totals column but is not an imperfection, so it stays plain.
+    const marks = new Map();
+    const targeted = (bonus) => {
+      const target = view.ui.targets.find((row) => row.name === bonus.name);
+      return !!target && target.target !== "any";
+    };
+    for (const bonus of row.plus) if (targeted(bonus)) marks.set(bonus.name, "plus");
+    for (const bonus of row.minus) marks.set(bonus.name, "minus");
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       const id = document.createElement("b");
       id.textContent = piece.excluded ? "(" + piece.n + ")" : String(piece.n);
       line.append(id, document.createTextNode("  "));
-      items(line, piece.bonuses);
+      items(line, piece.bonuses, false, marks);
       pieces.append(line);
     }
     const bonuses = document.createElement("td");

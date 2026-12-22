@@ -1,7 +1,7 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// A select of every bonus. The empty first option is the blank slot.
+// A select of every bonus; the empty first option is the blank slot.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";
@@ -84,8 +84,11 @@ function paintAugments() {
   body.innerHTML = "";
   // Every row is drawn at once: rows are dragged to reorder them.
   view.data.augments.forEach((aug, i) => {
+    // A gap above each row, revealing an insert button on hover.
+    body.append(insertRow(i));
+
     const tr = document.createElement("tr");
-    if (aug.excluded) tr.className = "off";
+    tr.className = aug.excluded ? "aug off" : "aug";
 
     const grip = document.createElement("td");
     grip.className = "grip";
@@ -100,6 +103,7 @@ function paintAugments() {
     });
 
     const excludeCell = document.createElement("td");
+    excludeCell.className = "exclude";
     const exclude = document.createElement("input");
     exclude.type = "checkbox";
     exclude.className = "exclude";
@@ -153,6 +157,31 @@ function paintAugments() {
 
     body.append(tr);
   });
+  // A final gap adds the last row, the same way the Add Augment button does.
+  body.append(insertRow(view.data.augments.length));
+}
+
+// The strip between two augment rows. It has no height of its own; the gap
+// between rows is what opens on hover.
+function insertRow(at) {
+  const tr = document.createElement("tr");
+  tr.className = "insert";
+  const td = document.createElement("td");
+  td.colSpan = 7;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "insertRow";
+  button.setAttribute("aria-label", "Add augment at position " + (at + 1));
+  button.append(icon("plus"));
+  button.addEventListener("click", () => {
+    act({ op: "add", at }, "all");
+    const rows = $("augments").querySelectorAll("tr.aug");
+    const added = rows[at];
+    if (added) added.querySelector("select.fx").focus();
+  });
+  td.append(button);
+  tr.append(td);
+  return tr;
 }
 
 // Every distinct combination of bonus levels, with the augment numbers holding it.
@@ -209,10 +238,17 @@ function paintAugmentStats() {
 function wireAugments() {
   $("addAugment").addEventListener("click", () => {
     act({ op: "add" }, "all");
-    const rows = $("augments").rows;
-    if (rows.length) {
-      const box = rows[rows.length - 1].querySelector("select.fx");
-      if (box) box.focus();
+    // Scroll the block's bottom into view, so the new row and the button below
+    // it both land on screen under the sticky header.
+    const rows = $("augments").querySelectorAll("tr.aug");
+    const added = rows[rows.length - 1];
+    if (!added) return;
+    const block = added.closest(".block");
+    if (block) {
+      const box = block.getBoundingClientRect();
+      window.scrollBy({ top: box.bottom - window.innerHeight + 12, behavior: "smooth" });
     }
+    const box = added.querySelector("select.fx");
+    if (box) box.focus({ preventScroll: true });
   });
 }

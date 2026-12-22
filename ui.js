@@ -13,12 +13,13 @@ function currentVariant() {
   return Catalog.variant(view.ui.variant);
 }
 
-// One bonus as a chip: the name in its color, the level in its quality color.
-// `bare` drops the level.
-function bonusName(parent, bonus, bare) {
+// One bonus as a chip: name in its color, level in its quality color. `bare`
+// drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
+function bonusName(parent, bonus, bare, mark) {
   const known = view.ui.targets.find((row) => row.name === bonus.name);
   const span = document.createElement("span");
   span.className = "fx-" + (known ? known.color : "");
+  if (mark) span.classList.add("mark-" + mark);
   if (!bonus.level || bare) {
     span.textContent = bonus.name;
     parent.append(span);
@@ -45,10 +46,10 @@ function bonusName(parent, bonus, bare) {
   }
 }
 
-function items(parent, list, bare) {
+function items(parent, list, bare, marks) {
   list.forEach((bonus, i) => {
     if (i) parent.append(document.createTextNode(", "));
-    bonusName(parent, bonus, bare);
+    bonusName(parent, bonus, bare, marks && marks.get(bonus.name));
   });
 }
 
