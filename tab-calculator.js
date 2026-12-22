@@ -260,7 +260,17 @@ function bonusPicker(bonus, effectCell, countCell) {
     // Say what the target level is worth, so the row reads without the game's
     // table beside it.
     sel.title = numeric ? currentVariant().effect(bonus.name, level) : "";
-    opSel.value = op === null ? ">=" : op;
+    // A total cannot climb past the cap, so at the highest level "At Least" and
+    // "Exactly" name the same range. The box says Exactly there, which is the
+    // strongest thing that level can be held to, and the At Least entry is
+    // disabled rather than offered as a choice that would change nothing. The
+    // target itself keeps whatever comparator it had, so stepping back down to a
+    // level where the two differ returns to the one the user was already on.
+    const capped = numeric && level >= bonus.max;
+    opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
+    for (const opt of opSel.options) {
+      if (opt.value === ">=") opt.disabled = capped;
+    }
     opSel.classList.toggle("muted", !numeric);
     opSel.disabled = !numeric;
     group.classList.toggle("wide", !numeric);
