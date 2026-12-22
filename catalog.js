@@ -12,14 +12,17 @@ var Catalog = (function () {
 
   // Levels climb by `step` from the last listed value until they reach `peak`.
   function ladder(row) {
-    var out = row.values.map(function (value) { return row.fmt.replace("{v}", value); });
+    var put = typeof row.fmt === "function"
+      ? row.fmt
+      : function (value) { return row.fmt.replace("{v}", value); };
+    var out = row.values.map(put);
     if (!row.step) return out;
     var last = row.values[row.values.length - 1];
     var down = row.step < 0;
     for (var n = 1; out.length < 64; n++) {
       var raw = last + row.step * n;
       var value = down ? Math.max(row.peak, raw) : Math.min(row.peak, raw);
-      out.push(row.fmt.replace("{v}", value));
+      out.push(put(value));
       if (value === row.peak) break;
     }
     return out;
@@ -69,12 +72,14 @@ var Catalog = (function () {
     }
 
     // Reads the first number in an effect, so "3-stud fire for 4 s" is level 1 at 3.
+    // An effect with no number at all is named by its level instead.
     function levelOf(bonusName, amount) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
       for (var i = 0; i < bonus.text.length; i++) {
         var found = String(bonus.text[i]).match(/-?[0-9]+(?:\.[0-9]+)?/);
-        if (found && Number(found[0]) === amount) return i + 1;
+        var value = found ? Number(found[0]) : i + 1;
+        if (value === amount) return i + 1;
       }
       return null;
     }
@@ -210,7 +215,61 @@ var Catalog = (function () {
         ["Extra Charge", 1]
       ], { allowOverflow: 1 }]
     ]),
-    table("demolition", "Demolition", []),
+    table("demolition", "Demolition", [
+      { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Swing Speed", color: "red", values: [8, 16, 24], step: 8, peak: 40, fmt: "+{v}%" },
+      { name: "Wide Sweep", color: "blue", values: [1, 2, 3], step: 1, peak: 4, fmt: function (v) {
+        return "+" + v + (v === 1 ? " stud" : " studs") + " of sweep";
+      } },
+      { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%" },
+      { name: "Bloodfuel", color: "green", text: ["25% of the tank a kill"] },
+      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second" },
+      { name: "Seismic Strike", color: "purple", text: ["6-stud shockwave on rock"] },
+      { name: "Aftershock", color: "purple", text: ["A second, smaller blast"] },
+      { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
+    ], [
+      ["Pickaxe", [
+        ["Damage", 50],
+        ["Swing Speed", 40],
+        ["Wide Sweep", 4],
+        ["Excavation", 25],
+        ["Blast Radius", "no"],
+        ["Fuel Tank", "no"],
+        ["Bloodfuel", "no"],
+        ["Incendiary Bit", "no"],
+        ["Seismic Strike", 6],
+        ["Aftershock", "no"],
+        ["Extra Charge", "no"]
+      ]],
+      ["Drill", [
+        ["Damage", 50],
+        ["Swing Speed", "no"],
+        ["Wide Sweep", "no"],
+        ["Excavation", 25],
+        ["Blast Radius", "no"],
+        ["Fuel Tank", 75],
+        ["Bloodfuel", 25],
+        ["Incendiary Bit", 14],
+        ["Seismic Strike", "no"],
+        ["Aftershock", "no"],
+        ["Extra Charge", "no"]
+      ]],
+      ["C4", [
+        ["Damage", 50],
+        ["Swing Speed", "no"],
+        ["Wide Sweep", "no"],
+        ["Excavation", 25],
+        ["Blast Radius", 50],
+        ["Fuel Tank", "no"],
+        ["Bloodfuel", "no"],
+        ["Incendiary Bit", "no"],
+        ["Seismic Strike", "no"],
+        ["Aftershock", 1],
+        ["Extra Charge", 1]
+      ], { allowOverflow: 1 }]
+    ]),
     table("melee", "Melee", [])
   ];
 
