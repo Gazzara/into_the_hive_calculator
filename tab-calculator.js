@@ -1,8 +1,7 @@
 // Targets, presets, and the result table.
 let presetEditing = null;
 
-// Half-typed preset names, per variant, so switching variants does not carry one
-// across. In memory only: a draft is not configuration.
+// Half-typed preset names per variant, so a draft never follows you across tabs.
 const presetDrafts = {};
 
 // One number per bonus in canonical order, for sorting a column of combinations.
@@ -13,7 +12,7 @@ function comboKey(row) {
   return key;
 }
 
-// One unreachable target, named with whatever actually limits it.
+// One unreachable target, named with whatever limits it.
 function impossibleLine(row) {
   const need = row.name + " " + Catalog.roman(row.need);
   if (!row.most) return "Needed " + need + ", but no augment here supplies it.";
@@ -54,22 +53,12 @@ function paintResults() {
       say(["Kept the best " + count.toLocaleString() + "."]);
     }
     for (const row of found.impossible || []) say([impossibleLine(row)]);
-  } else if (count) {
-    say(["Found nothing that meets the targets, so the closest sets are shown."]);
-    const best = found.rows[0];
-    const short = [];
-    if (best.minus.length) {
-      short.push(best.minus.length + (best.minus.length === 1 ? " bonus entry missing" : " bonus entries missing"));
-    }
-    if (best.outside) {
-      short.push(best.outside + (best.outside === 1 ? " unwanted bonus entry" : " unwanted bonus entries"));
-    }
-    say([short.length ? "Best result: " + short.join(", ") + "." : "Best result: nothing missing."]);
   } else if (found.impossible && found.impossible.length) {
-    say(["Found targets that can never be met."]);
+    say(["Found nothing that meets the targets."]);
     for (const row of found.impossible) say([impossibleLine(row)]);
   } else {
-    say(["Found nothing. No set of augments comes close to these targets."]);
+    say(["Found nothing that meets the targets."]);
+    say(["Each target is reachable on its own, so try raising an allowance."]);
   }
   if (view.stale) {
     say([
@@ -138,7 +127,7 @@ function paintResults() {
     tr.append(pieces, bonuses, effectCell);
     return tr;
   });
-  // The search ranking is the tie-break.
+  // Ties fall back to the search ranking.
   rows.forEach((row, i) => { row.dataset.orig = String(i); });
   const start = page * view.pageSize;
   const shown = sortRows($("resultsTable"), rows).slice(start, start + view.pageSize);
@@ -152,7 +141,7 @@ function paintPager(id, page, pages) {
   const single = pages < 2;
   const box = $(id);
   box.hidden = single;
-  // Every state is set each time, so a stale disabled flag cannot survive.
+  // Every state is set each time, so no stale disabled flag survives.
   $(id + "Prev").disabled = single || page <= 0;
   $(id + "Next").disabled = single || page >= pages - 1;
   $(id + "Label").textContent = single ? "" : "Page " + (page + 1) + " of " + pages;
@@ -227,9 +216,8 @@ function bonusPicker(bonus, effectCell, countCell) {
     if (numeric && level) sel.dataset.q = String(Catalog.quality(level));
     else delete sel.dataset.q;
     sel.title = numeric ? currentVariant().effect(bonus.name, level) : "";
-    // A total cannot pass the cap, so at the highest level At Least and Exactly
-    // mean the same. Show Exactly and disable At Least; the stored comparator is
-    // left alone, so stepping back down restores it.
+    // At the cap, At Least and Exactly mean the same, so show Exactly and disable
+    // At Least. The stored comparator is untouched, so stepping down restores it.
     const capped = numeric && level >= bonus.max;
     opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
     for (const opt of opSel.options) {

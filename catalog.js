@@ -7,7 +7,7 @@ var Catalog = (function () {
   var PICK = 3;    // augments a set holds
 
   // Quality is the level a bonus is held at: white, green, blue, purple, yellow,
-  // then red from the sixth level up.
+  // then red from six up.
   var QUALITY = 6;
 
   // Levels climb by `step` from the last listed value until they reach `peak`.
@@ -53,37 +53,60 @@ var Catalog = (function () {
     { id: ">=", label: "At Least" }
   ];
 
-  function table(id, name, rows, defaults) {
+  function table(id, name, rows, defaults, options) {
     expand(rows);
     rows.sort(byColor);
+    var variant = {
+      id: id,
+      name: name,
+      own: rows,
+      bonuses: rows,
+      order: {},
+      caps: {},
+      tops: {},
+      byName: {},
+      effect: null,
+      slot: null,
+      levelOf: null,
+      presets: []
+    };
+    index(variant);
+    variant.presets = (defaults || []).map(function (row) {
+      return defaultPreset(variant, row[0], row[1], row[2]);
+    });
+    return variant;
+  }
+
+  function index(variant) {
     var order = {};
     var caps = {};
     var tops = {};
     var byName = {};
-    rows.forEach(function (row, i) {
+    variant.bonuses.forEach(function (row, i) {
       order[row.name] = i;
       caps[row.name] = row.max;
       tops[row.name] = row.top;
       byName[row.name] = row;
     });
-
-    function effect(bonusName, level) {
+    variant.order = order;
+    variant.caps = caps;
+    variant.tops = tops;
+    variant.byName = byName;
+    variant.effect = function (bonusName, level) {
       var bonus = byName[bonusName];
       if (!bonus || !level) return "";
       return bonus.text[Math.min(level, bonus.max) - 1] || "";
-    }
-
-    function slot(bonusName, level) {
+    };
+    variant.slot = function (bonusName, level) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
       var n = Math.trunc(Number(level));
       if (!isFinite(n) || n < 1) n = bonus.top;
       return { name: bonusName, level: Math.min(bonus.top, n) };
-    }
-
-    // Reads the first number in an effect, so "3-stud fire for 4 s" is level 1 at 3.
-    // An effect with no number at all is named by its level instead.
-    function levelOf(bonusName, amount) {
+    };
+    // Reads the first number in an effect, so "3-stud fire for 4 s" is level 1 at
+    // 3. An effect with no number is named by its level instead.
+    variant.levelOf = function (bonusName, amount) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
       for (var i = 0; i < bonus.text.length; i++) {
@@ -92,28 +115,11 @@ var Catalog = (function () {
         if (value === amount) return i + 1;
       }
       return null;
-    }
-
-    var variant = {
-      id: id,
-      name: name,
-      bonuses: rows,
-      order: order,
-      caps: caps,
-      tops: tops,
-      effect: effect,
-      slot: slot,
-      levelOf: levelOf,
-      presets: []
     };
-    variant.presets = (defaults || []).map(function (row) {
-      return defaultPreset(variant, row[0], row[1], row[2]);
-    });
-    return variant;
   }
 
-  // A build is [bonus, amount] pairs; anything left out is "Any". An amount of
-  // "no" rules the bonus out. `options` overrides the standing allowances.
+  // A build is [bonus, amount] pairs; anything left out is "Any", and "no" rules
+  // the bonus out. `options` overrides the standing allowances.
   function defaultPreset(variant, name, build, options) {
     var targets = {};
     variant.bonuses.forEach(function (bonus) { targets[bonus.name] = "any"; });
@@ -140,27 +146,29 @@ var Catalog = (function () {
     };
   }
 
+  var WEAPON = table("weapon", "Weapon", [
+    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
+    { name: "Explosive Rounds", color: "orange", text: [
+      "10% chance, 3-stud blast",
+      "15% chance, 3.5-stud blast",
+      "20% chance, 4-stud blast",
+      "25% chance, 4.5-stud blast"
+    ] },
+    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
+    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
+    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
+    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
+    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
+    { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
+  ]);
+
   var VARIANTS = [
-    table("weapon", "Weapon", [
-      { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-      { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-      { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
-      { name: "Explosive Rounds", color: "orange", text: [
-        "10% chance, 3-stud blast",
-        "15% chance, 3.5-stud blast",
-        "20% chance, 4-stud blast",
-        "25% chance, 4.5-stud blast"
-      ] },
-      { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
-      { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
-      { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
-      { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
-      { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
-      { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
-    ]),
+    WEAPON,
     table("utility", "Utility", [
       { name: "Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
       { name: "Cooldown", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },

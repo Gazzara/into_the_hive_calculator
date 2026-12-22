@@ -3,7 +3,6 @@ var Search = (function () {
   "use strict";
 
   var LIMIT = 500;   // best matches kept in memory
-  var OPEN = Infinity; // allowance that never runs out, for the closest-fit pass
 
   // Keys are nested arrays, so compare element by element.
   function compare(a, b) {
@@ -101,8 +100,8 @@ var Search = (function () {
         counts[at] = Math.min(counts[at] + slot.level, bonuses[at].max);
       }
     }
-    // A bonus lands on exactly one row: signed if it misses or overfills, unsigned
-    // if it answers its target.
+    // A bonus lands on one row only: signed if it misses or overfills, unsigned if
+    // it answers its target.
     var plus = [];
     var minus = [];
     var wanted = [];
@@ -320,7 +319,7 @@ var Search = (function () {
           walk(k + 1, depth + 1, miss, bad, waste, skips + (row.excluded ? 1 : 0), idle, first);
           combo.pop();
         }
-        // Reverse order: one augment may list the same bonus twice.
+        // Reverse order, since one augment may list the same bonus twice.
         for (var back = held.length - 1; back >= 0; back--) {
           counts[held[back][0]] = undo[back];
         }
@@ -336,22 +335,6 @@ var Search = (function () {
 
   function fitKey(entry) {
     return [entry[0], entry[1], entry[2], entry[3], entry[4], entry[5], -entry[6], entry[7]];
-  }
-
-  function gapKey(entry, allowIn, allowEx, allowOver) {
-    return [
-      Math.max(0, entry[0] - allowIn),
-      Math.max(0, entry[1] - allowEx),
-      Math.max(0, entry[2] - allowOver),
-      entry[0],
-      entry[1],
-      entry[2],
-      entry[3],
-      entry[4],
-      entry[5],
-      -entry[6],
-      entry[7]
-    ];
   }
 
   function search(opts) {
@@ -412,37 +395,8 @@ var Search = (function () {
       };
     }
 
-    // Nothing fits: rank everything by how far short it falls.
-    var near = new Best();
-    setup.allowInclude = OPEN;
-    setup.allowExclude = OPEN;
-    setup.allowOverflow = OPEN;
-    setup.counts = new Array(span).fill(0);
-    eachSet(setup, function (t, skips, rest, wanted, combo) {
-      var entry = entryOf(t, skips, rest, wanted, combo.slice());
-      near.offer(gapKey(entry, allowIn, allowEx, allowOver), entry);
-    });
-    near.trim();
-
-    if (!near.rows.length) return none;
-
-    // Keep only the sets sharing the best shortfall, then rank by fit.
-    var bestKey = near.rows[0][0];
-    near.rows = near.rows.filter(function (row) {
-      for (var i = 0; i < 6; i++) {
-        if (compare(row[0][i], bestKey[i]) !== 0) return false;
-      }
-      return true;
-    });
-    near.trim();
-
-    return {
-      ...head,
-      met: false,
-      short: false,
-      total: 0,
-      rows: near.rows.map(function (row) { return describe(variant, row[1][7], slots, data); })
-    };
+    // Nothing fits: an empty result, with no near-miss fallback.
+    return none;
   }
 
   return { search: search };

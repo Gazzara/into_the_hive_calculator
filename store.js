@@ -44,7 +44,7 @@ var Store = (function () {
     return out;
   }
 
-  // Only an absent value seeds the defaults. An empty list is a choice, so a user
+  // Only an absent value seeds the defaults; an empty list is a choice, so a user
   // who deleted every preset keeps them deleted.
   function cleanPresets(variant, raw) {
     if (raw === undefined || raw === null) return JSON.parse(JSON.stringify(variant.presets));
@@ -149,7 +149,7 @@ var Store = (function () {
   }
 
   // Everything configurable, for moving between machines. The active tab is left
-  // out because it is not configuration.
+  // out since it is not configuration.
   function exportJSON() {
     var variants = {};
     Catalog.VARIANTS.forEach(function (variant) {
@@ -240,8 +240,8 @@ var Store = (function () {
     return Math.min(pageCount(found.rows.length, PAGE) - 1, Math.max(0, cache.page));
   }
 
-  // With auto-calculate off, old results are only marked stale until Calculate
-  // is pressed. Fresh results always start on page one.
+  // With auto-calculate off, old results are only marked stale until Calculate is
+  // pressed. Fresh results always start on page one.
   function refresh(calc) {
     var held = current();
     if (calc || held.ui.autoCalc || cache.results === null) {
@@ -302,8 +302,7 @@ var Store = (function () {
         cache.page = cleanInt(op.page, 0, 0, Infinity);
         break;
       case "tab":
-        // The tab is the variant, so switching tabs switches inventories. Results
-        // belong to the variant they were computed for.
+        // Results belong to the variant they were computed for.
         if (Catalog.VARIANTS.some(function (row) { return row.id === op.tab; })) {
           state.ui.variant = op.tab;
           cache.results = null;
@@ -337,8 +336,12 @@ var Store = (function () {
         stale = augment(variant, op, data);
         break;
       case "add":
-        data.augments.push({ bonuses: [null, null, null], note: "", excluded: false });
-        stale = true;
+        // `at` is the row to insert before; without it the new row goes last.
+        {
+          var at = op.at === undefined ? data.augments.length : cleanInt(op.at, data.augments.length, 0, data.augments.length);
+          data.augments.splice(at, 0, { bonuses: [null, null, null], note: "", excluded: false });
+          stale = true;
+        }
         break;
       case "del":
         if (op.i >= 0 && op.i < data.augments.length) {
@@ -356,7 +359,7 @@ var Store = (function () {
   }
 
   // Whether the change can affect a search. A note cannot, so typing one keeps
-  // the results already on screen.
+  // the results on screen.
   function augment(variant, op, data) {
     var aug = data.augments[Number(op.i)];
     if (!aug) return false;

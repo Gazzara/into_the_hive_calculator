@@ -32,7 +32,7 @@ function bonusName(parent, bonus, bare, mark) {
   level.textContent = Catalog.roman(bonus.level);
   span.append(level);
   parent.append(span);
-  // How a combined total was reached, and any leftover the ceiling cut off.
+  // How a combined total was reached, and any leftover the cap cut off.
   const notes = [];
   if (bonus.parts && bonus.parts.length > 1) {
     notes.push(bonus.parts.map((n) => Catalog.roman(n)).join("+"));
@@ -73,7 +73,7 @@ function effectEntry(line, bonus, sign, held) {
   return !!text || !!sign;
 }
 
-// One line per entry, so each reads across from the bonus beside it.
+// One line per entry, so each lines up with the bonus beside it.
 function effects(parent, list, signed) {
   for (const item of list) {
     const bonus = signed ? item.bonus : item;
@@ -86,8 +86,8 @@ function effects(parent, list, signed) {
   }
 }
 
-// Every bonus that is not answering a target, signed surplus or shortfall, in
-// catalog order. Returned so the effects column can restate it in the same order.
+// Every surplus and shortfall in catalog order. Returned so the effects column
+// can restate it in the same order.
 function totals(parent, row) {
   const parts = [];
   for (const bonus of row.plus) parts.push({ bonus, sign: "+", kind: "plus" });
@@ -166,8 +166,7 @@ function notify(text, isError) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
 
-// The top row picks the variant; the panes belong to whichever variant is in
-// view, so a tab only marks itself.
+// The top row picks the variant; the panes follow it, so a tab only marks itself.
 function showTab(name) {
   if (!TABS.includes(name)) name = TABS[0];
   for (const tab of TABS) {
@@ -200,7 +199,7 @@ function goTo(parent, label, target) {
 }
 
 // Typing waits for a pause, so a note costs one save rather than one per letter.
-// The pending op is kept so another action can flush it first.
+// The pending op is held so another action can flush it first.
 function later(op) {
   $("status").textContent = "Saving\u2026";
   clearTimeout(saveTimer);
@@ -237,12 +236,12 @@ function act(op, part) {
 const SORTABLE = ["augmentStatsTable", "resultsTable"];
 const sortState = {};
 
-// Tables that render every row at once. The results table is not one: it sorts
-// its full data set before slicing a page.
+// Tables that render every row at once. The results table does not: it sorts its
+// full data set before slicing a page.
 const IN_PLACE_SORTS = ["augmentStatsTable"];
 
 function sortValue(td) {
-  // A cell may carry its own sort key, as a list of numbers.
+  // A cell may carry its own sort key as a list of numbers.
   if (td.dataset.sort) {
     try {
       return { seq: JSON.parse(td.dataset.sort) };
@@ -298,8 +297,8 @@ function paintSortMarks(table) {
   });
 }
 
-// Sort a list of rows by the active column. Ties fall back to the given order,
-// which is the search ranking.
+// Sort a list of rows by the active column. Ties keep the given order, which is
+// the search ranking.
 function sortRows(table, rows) {
   const state = sortState[table.id];
   const original = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);

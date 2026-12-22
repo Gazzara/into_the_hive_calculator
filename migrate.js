@@ -1,5 +1,5 @@
-// Rewrites older saved shapes into the current one, before anything else reads
-// a loaded or imported file.
+// Rewrites older saved shapes into the current one, before anything reads a
+// loaded or imported file.
 var Migrate = (function () {
   "use strict";
 
@@ -7,8 +7,8 @@ var Migrate = (function () {
   var SLOTS = Catalog.SLOTS;
   var WEAPON = Catalog.variant("weapon");
 
-  // Before levels existed a target counted copies: at most two of most bonuses,
-  // one of the ones that do not stack.
+  // Before levels, a target counted copies: two of most bonuses, one of the ones
+  // that do not stack.
   var STACKLESS = { "Explosive Rounds": 1, "Sidearm": 1, "Auto Loader": 1 };
   var COPIES = 2;
 
@@ -86,9 +86,9 @@ var Migrate = (function () {
     });
   }
 
-  // Whether a file still counts copies. The version usually says so, but the level
-  // model once shipped while still calling itself version 1, so the data decides:
-  // a slot holding a level, or a target past the old copy limit, means levels.
+  // Whether a file still counts copies. The version usually says, but the level
+  // model once shipped as version 1, so the data decides: a slot holding a level,
+  // or a target past the old copy limit, means levels.
   function countsCopies(raw) {
     if (Number(raw.version) >= 2) return false;
     var augments = raw.data && Array.isArray(raw.data.augments) ? raw.data.augments : [];
@@ -120,8 +120,8 @@ var Migrate = (function () {
     if (raw.data && raw.data.variants && typeof raw.data.variants === "object") {
       return { ...raw, version: VERSION };
     }
-    // Before variants existed there was one inventory and one set of settings,
-    // which were the weapon's.
+    // Before variants there was one inventory and one set of settings, the
+    // weapon's.
     var held = { ui: raw.ui, data: raw.data };
     if (countsCopies(raw)) {
       if (held.ui && typeof held.ui === "object") {
