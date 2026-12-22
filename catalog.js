@@ -192,7 +192,19 @@ var Catalog = (function () {
         ["Shock Dome", 16]
       ]]
     ]),
-    table("throwable", "Throwable", []),
+    table("throwable", "Throwable", [
+      { name: "Effect Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
+      { name: "Recharge", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Throwable Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Lingering Fire", color: "orange", text: [
+        "3-stud fire for 4 s",
+        "3.5-stud fire for 6 s",
+        "4-stud fire for 8 s"
+      ] },
+      { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments" },
+      { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
+    ]),
     table("demolition", "Demolition", []),
     table("melee", "Melee", [])
   ];
