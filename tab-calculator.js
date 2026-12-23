@@ -12,14 +12,25 @@ function comboKey(row) {
   return key;
 }
 
-// One unreachable target, named with whatever limits it.
+// The canonical text for an amount on this bonus, so a message reads the same as
+// the target box does.
+function amountText(name, amount) {
+  const variant = currentVariant();
+  const bonus = variant.byName[name];
+  if (!bonus) return String(amount);
+  const level = variant.levelAt(name, amount);
+  return bonus.text[level - 1] || String(amount);
+}
+
+// One unreachable target, named with whatever limits it. The numbers are shown
+// in the same form the target box uses.
 function impossibleLine(row) {
-  const need = row.name + " " + Catalog.roman(row.need);
+  const need = row.name + " " + amountText(row.name, row.need);
   if (!row.most) return "Needed " + need + ", but no augment here supplies it.";
   if (row.most < row.cap) {
-    return "Needed " + need + ", but these augments supply at most " + Catalog.roman(row.most) + ".";
+    return "Needed " + need + ", but these augments supply at most " + amountText(row.name, row.most) + ".";
   }
-  return "Needed " + need + ", but a weapon tops out at " + Catalog.roman(row.cap) + ".";
+  return "Needed " + need + ", but a weapon tops out at " + amountText(row.name, row.cap) + ".";
 }
 
 function paintResults() {
@@ -157,14 +168,33 @@ function paintSteppers() {
   for (const id in marks) $(id).append(icon(marks[id]));
 }
 
+// The amounts a target can take, in one order: No, Any, then every rung of the
+// ladder. Each rung is labelled with the effect exactly as the game writes it, so
+// the sign and the full wording are always visible.
+function targetChoices(bonus) {
+  const out = [{ value: "no", label: "No" }, { value: "any", label: "Any" }];
+  Catalog.targetAmounts(bonus).forEach((amount, i) => {
+    const text = bonus.text && bonus.text[i];
+    out.push({ value: amount, label: text ? String(text) : amount });
+  });
+  return out;
+}
+
 // The comparator and value as one joined control; the comparator hides on No/Any.
-function bonusPicker(bonus, effectCell, countCell) {
+function bonusPicker(bonus, levelCell, countCell) {
   const picker = document.createElement("span");
   picker.className = "bonus";
 
-  const paintEffect = (level) => {
-    effectCell.textContent = level ? currentVariant().effect(bonus.name, level) : "";
-    countCell.textContent = Catalog.bonusCount(bonus.target, currentVariant().tops[bonus.name], bonus.max);
+  // The level a total amount lands on, in its quality color. It is approximate
+  // when no single augment could hold that level: levels above `top` never roll,
+  // so a target that lands there is only reachable by combining augments.
+  const paintLevel = (amount) => {
+    const level = amount ? currentVariant().levelAt(bonus.name, amount) : 0;
+    const exact = level > 0 && level <= bonus.top && bonus.amounts.indexOf(Math.abs(amount)) >= 0;
+    levelCell.textContent = level ? (exact ? "" : "~") + Catalog.roman(level) : "";
+    if (level) levelCell.dataset.q = String(Catalog.quality(level));
+    else delete levelCell.dataset.q;
+    countCell.textContent = Catalog.bonusCount(bonus.target, bonus.topAmount, bonus.maxAmount);
   };
 
   const down = document.createElement("button");
@@ -176,28 +206,36 @@ function bonusPicker(bonus, effectCell, countCell) {
   const group = document.createElement("span");
   group.className = "joined";
 
+  // A bonus with a single level has nothing to compare: At Most, Exactly and At
+  // Least all mean the same, so the comparator is left out entirely.
+  const single = bonus.max === 1;
+
   const opSel = document.createElement("select");
-  opSel.className = "op";
-  opSel.setAttribute("aria-label", "Comparison for " + bonus.name);
-  for (const op of Catalog.OPS) {
-    const opt = document.createElement("option");
-    opt.value = op.id;
-    opt.textContent = op.label;
-    opSel.append(opt);
+  if (!single) {
+    opSel.className = "op";
+    opSel.setAttribute("aria-label", "Comparison for " + bonus.name);
+    for (const op of Catalog.OPS) {
+      const opt = document.createElement("option");
+      opt.value = op.id;
+      opt.textContent = op.label;
+      opSel.append(opt);
+    }
   }
 
+  // The value is picked from the amounts this ladder actually has, plus Any and
+  // No, so a target can never name an amount that does not exist.
   const sel = document.createElement("select");
   sel.className = "target";
   sel.setAttribute("aria-label", "Target for " + bonus.name);
-  for (const value of Catalog.values(bonus.max)) {
+  for (const choice of targetChoices(bonus)) {
     const opt = document.createElement("option");
-    opt.value = value;
-    opt.textContent = Catalog.label(value);
-    const level = Number(value);
-    if (level) opt.dataset.q = String(Catalog.quality(level));
+    opt.value = choice.value;
+    opt.textContent = choice.label;
     sel.append(opt);
   }
 
+  // The unit lives in the option labels, so there is no separate cell to keep
+  // in step with the value or to color differently from it.
   const up = document.createElement("button");
   up.type = "button";
   up.className = "step";
@@ -205,28 +243,32 @@ function bonusPicker(bonus, effectCell, countCell) {
   up.append(icon("plus"));
 
   const render = () => {
-    const value = Catalog.targetValue(bonus.target);
+    const value = Catalog.targetAmount(bonus.target);
     const op = Catalog.targetOp(bonus.target);
     const numeric = op !== null;
-    const level = Number(value);
-    sel.value = value;
+    const amount = Number(value);
+    sel.value = numeric ? value : bonus.target;
     sel.classList.toggle("pos", numeric);
     sel.classList.toggle("neg", bonus.target === "no");
     sel.classList.toggle("idle", bonus.target === "any");
-    if (numeric && level) sel.dataset.q = String(Catalog.quality(level));
-    else delete sel.dataset.q;
-    sel.title = numeric ? currentVariant().effect(bonus.name, level) : "";
-    // At the cap, At Least and Exactly mean the same, so show Exactly and disable
-    // At Least. The stored comparator is untouched, so stepping down restores it.
-    const capped = numeric && level >= bonus.max;
-    opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
-    for (const opt of opSel.options) {
-      if (opt.value === ">=") opt.disabled = capped;
+    if (!single) {
+      // At the cap, At Least and Exactly mean the same, so At Least is hidden
+      // from the list rather than shown greyed out, and Exactly stands in for it.
+      // The stored comparator is untouched, so stepping down restores it.
+      const capped = numeric && amount >= bonus.maxAmount;
+      opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
+      for (const opt of opSel.options) {
+        if (opt.value === ">=") opt.hidden = capped;
+      }
+      opSel.classList.toggle("muted", !numeric);
+      opSel.disabled = !numeric;
     }
-    opSel.classList.toggle("muted", !numeric);
-    opSel.disabled = !numeric;
-    group.classList.toggle("wide", !numeric);
-    paintEffect(numeric ? level : 0);
+    // A single-level bonus has no comparator to fold in, so its value box keeps
+    // the plain target width in every state. Otherwise the box widens for No and
+    // Any, where there is no comparator to show either.
+    group.classList.toggle("solo", single);
+    group.classList.toggle("wide", !single && !numeric);
+    paintLevel(numeric ? amount : 0);
   };
 
   const send = (value, op) => {
@@ -235,21 +277,41 @@ function bonusPicker(bonus, effectCell, countCell) {
     act({ op: "target", name: bonus.name, target: bonus.target }, "results");
   };
 
+  // Stepping walks the same list the dropdown shows, so the arrows and the list
+  // can never disagree about where No and Any sit.
+  const walk = () => targetChoices(bonus).map((choice) => choice.value);
+  const here = () => {
+    const value = Catalog.targetAmount(bonus.target);
+    return bonus.target === "no" || bonus.target === "any" ? bonus.target : value;
+  };
+
   const step = (delta) => {
-    const values = Catalog.values(bonus.max);
-    const at = values.indexOf(Catalog.targetValue(bonus.target));
-    const next = values[Math.min(values.length - 1, Math.max(0, at + delta))];
-    if (next === Catalog.targetValue(bonus.target)) return;
+    const list = walk();
+    const at = list.indexOf(here());
+    const next = list[Math.min(list.length - 1, Math.max(0, at + delta))];
+    if (next === here()) return;
     send(next, Catalog.targetOp(bonus.target));
   };
 
   render();
   down.addEventListener("click", () => step(-1));
   up.addEventListener("click", () => step(1));
-  sel.addEventListener("change", () => send(sel.value, Catalog.targetOp(bonus.target)));
-  opSel.addEventListener("change", () => send(Catalog.targetValue(bonus.target), opSel.value));
+  sel.addEventListener("change", () => {
+    // Any and No replace the whole target; an amount keeps the comparator.
+    if (sel.value === "no" || sel.value === "any") {
+      send(sel.value, null);
+      return;
+    }
+    // A single-level bonus has no comparator to keep, so Exactly is used and the
+    // value reads as the plain amount it is.
+    send(sel.value, Catalog.targetOp(bonus.target) || "=");
+  });
+  if (!single) {
+    opSel.addEventListener("change", () => send(Catalog.targetAmount(bonus.target), opSel.value));
+  }
 
-  group.append(opSel, sel);
+  group.append(sel);
+  if (!single) group.prepend(opSel);
   picker.append(down, group, up);
   return picker;
 }
@@ -273,14 +335,36 @@ function paintBonusPicker() {
     const name = document.createElement("td");
     bonusName(name, bonus);
     const cell = document.createElement("td");
+    const level = document.createElement("td");
+    level.className = "approx";
     const count = document.createElement("td");
     count.className = "count";
-    const effect = document.createElement("td");
-    effect.className = "effect";
-    cell.append(bonusPicker(bonus, effect, count));
-    tr.append(name, cell, count, effect);
+    cell.append(bonusPicker(bonus, level, count));
+    tr.append(name, cell, level, count);
     body.append(tr);
   }
+  // Size the two boxes to this page's own content, so every row matches within a
+  // page while a page with shorter effects is not padded out to the longest one
+  // anywhere.
+  const widest = (selector, size) => {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+    probe.style.font = size;
+    body.append(probe);
+    let out = 0;
+    for (const node of body.querySelectorAll(selector)) {
+      for (const option of node.options) {
+        probe.textContent = option.textContent;
+        out = Math.max(out, probe.getBoundingClientRect().width);
+      }
+    }
+    probe.remove();
+    return out;
+  };
+  const opSize = getComputedStyle(document.body).font;
+  body.style.setProperty("--op-w", Math.ceil(widest("select.op", opSize) + 18) + "px");
+  const targetSize = getComputedStyle(body.querySelector("select.target")).font;
+  body.style.setProperty("--target-w", Math.ceil(widest("select.target", targetSize) + 26) + "px");
 }
 
 function paintPresets() {

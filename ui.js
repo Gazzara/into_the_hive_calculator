@@ -32,12 +32,16 @@ function bonusName(parent, bonus, bare, mark) {
   level.textContent = Catalog.roman(bonus.level);
   span.append(level);
   parent.append(span);
-  // How a combined total was reached, and any leftover the cap cut off.
+  // How a combined total was reached, and any leftover the cap cut off. The
+  // leftover arrives as an amount, so it is shown at the level that carries it.
   const notes = [];
   if (bonus.parts && bonus.parts.length > 1) {
     notes.push(bonus.parts.map((n) => Catalog.roman(n)).join("+"));
   }
-  if (bonus.partial > 0) notes.push(Catalog.roman(bonus.partial) + " wasted");
+  if (bonus.partial > 0) {
+    const wasted = currentVariant().levelAt(bonus.name, bonus.partial);
+    notes.push(Catalog.roman(wasted) + " wasted");
+  }
   if (notes.length) {
     const remark = document.createElement("span");
     remark.className = "parts";

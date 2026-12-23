@@ -3,7 +3,7 @@
 var Migrate = (function () {
   "use strict";
 
-  var VERSION = 3;   // per-variant settings; below it the file held one variant
+  var VERSION = 4;   // targets in effect amounts; below it a target was a level
   var SLOTS = Catalog.SLOTS;
   var WEAPON = Catalog.variant("weapon");
 
@@ -25,7 +25,31 @@ var Migrate = (function () {
     return Math.min(held * top, ceiling);
   }
 
-  // Copies to levels. "No" and "Any" mean the same either way.
+  // What a level is worth. A target is set in this, not in the level. The
+  // ladder belongs to the variant the target came from, so it must be passed in:
+  // a Utility level means nothing on the Weapon ladder.
+  function amountOf(variant, name, level) {
+    return variant.amount(name, level);
+  }
+
+  // A level target to an amount target, for files saved before amounts. A level
+  // of zero was never a real level, so it means the bonus was ruled out.
+  function toAmount(variant, text, name) {
+    if (text === "no" || text === "any") return text;
+    var op = text.indexOf("<=") === 0 ? "<="
+      : text.indexOf(">=") === 0 ? ">="
+      : text.indexOf("=") === 0 ? "="
+      : null;
+    if (op === null) return "any";
+    var level = Number(text.slice(op.length));
+    if (!isFinite(level) || level <= 0) return op === ">=" ? "any" : "no";
+    var amount = amountOf(variant, name, level);
+    if (!amount) return op === ">=" ? "any" : "no";
+    return op + amount;
+  }
+
+  // Copies to amounts. "No" and "Any" mean the same either way. These older
+  // files only ever held the weapon's inventory, so its ladder applies.
   function target(value, name) {
     var text = String(value == null ? "any" : value).trim();
     if (text === "no" || text === "any") return text;
@@ -47,7 +71,7 @@ var Migrate = (function () {
     if (n < 0) return op === ">=" ? "any" : "no";
     var level = levelsOf(name, n);
     if (!level) return op === ">=" ? "any" : "no";
-    return op + level;
+    return op + amountOf(WEAPON, name, level);
   }
 
   function targets(map) {
@@ -115,10 +139,51 @@ var Migrate = (function () {
     return true;
   }
 
+  // A file from before amounts holds targets as levels, one ladder per variant.
+  function levelTargets(variant, map) {
+    var out = {};
+    if (!map || typeof map !== "object") return out;
+    for (var name in map) {
+      if (variant.byName[name] === undefined) continue;
+      out[name] = toAmount(variant, String(map[name]), name);
+    }
+    return out;
+  }
+
+  function levelPresets(variant, list) {
+    if (!Array.isArray(list)) return list;
+    return list.map(function (item) {
+      if (!item || typeof item !== "object") return item;
+      return { ...item, targets: levelTargets(variant, item.targets) };
+    });
+  }
+
+  // Version 3 kept per-variant settings, but its targets were levels.
+  function levelsToAmounts(raw) {
+    var variants = raw.data.variants;
+    var out = {};
+    for (var id in variants) {
+      var held = variants[id];
+      if (!held || typeof held !== "object") continue;
+      var variant = Catalog.variant(id);
+      var ui = held.ui && typeof held.ui === "object" ? held.ui : {};
+      out[id] = {
+        ...held,
+        ui: {
+          ...ui,
+          targets: levelTargets(variant, ui.targets),
+          presets: levelPresets(variant, ui.presets)
+        }
+      };
+    }
+    return { ...raw, version: VERSION, data: { ...raw.data, variants: out } };
+  }
+
   function config(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
     if (raw.data && raw.data.variants && typeof raw.data.variants === "object") {
-      return { ...raw, version: VERSION };
+      if (Number(raw.version) >= VERSION) return { ...raw, version: VERSION };
+      return levelsToAmounts(raw);
     }
     // Before variants there was one inventory and one set of settings, the
     // weapon's.
@@ -130,6 +195,13 @@ var Migrate = (function () {
       if (held.data && typeof held.data === "object" && Array.isArray(held.data.augments)) {
         held.data = { ...held.data, augments: held.data.augments.map(augment) };
       }
+    } else if (held.ui && typeof held.ui === "object") {
+      // Version 1 and 2 held levels, which are not amounts either.
+      held.ui = {
+        ...held.ui,
+        targets: levelTargets(WEAPON, held.ui.targets),
+        presets: levelPresets(WEAPON, held.ui.presets)
+      };
     }
     var ui = held.ui && typeof held.ui === "object" ? held.ui : {};
     return {

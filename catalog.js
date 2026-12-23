@@ -10,30 +10,50 @@ var Catalog = (function () {
   // then red from six up.
   var QUALITY = 6;
 
-  // Levels climb by `step` from the last listed value until they reach `peak`.
-  function ladder(row) {
-    var put = typeof row.fmt === "function"
-      ? row.fmt
-      : function (value) { return row.fmt.replace("{v}", value); };
-    var out = row.values.map(put);
+  // The number at each level. Levels climb by `step` from the last listed value
+  // until they reach `peak`. A ladder written as text takes the first number in
+  // each line, so "6-stud shockwave" is 6 and "Two turrets down" has none and
+  // falls back to its level. A ladder that steps downward counts as its
+  // magnitude, so a target compares the same way whichever way it runs.
+  function rungs(row) {
+    if (!row.values) {
+      return row.text.map(function (line, i) {
+        var found = String(line).match(/-?[0-9]+(?:\.[0-9]+)?/);
+        return found ? Number(found[0]) : i + 1;
+      });
+    }
+    var out = row.values.slice();
     if (!row.step) return out;
     var last = row.values[row.values.length - 1];
     var down = row.step < 0;
     for (var n = 1; out.length < 64; n++) {
       var raw = last + row.step * n;
       var value = down ? Math.max(row.peak, raw) : Math.min(row.peak, raw);
-      out.push(put(value));
+      out.push(value);
       if (value === row.peak) break;
     }
     return out;
   }
 
+  function format(row, numbers) {
+    if (!row.fmt) return row.text.slice();
+    var put = typeof row.fmt === "function"
+      ? row.fmt
+      : function (value) { return row.fmt.replace("{v}", value); };
+    return numbers.map(put);
+  }
+
   // `top` is the highest level that rolls; `max` is the highest worth holding.
+  // `amounts` is what each level is worth, which is what a target is set in.
   function expand(rows) {
     rows.forEach(function (row) {
-      row.text = row.text ? row.text.slice() : ladder(row);
+      var numbers = rungs(row);
+      row.text = row.text ? row.text.slice() : format(row, numbers);
+      row.amounts = numbers.map(Math.abs);
       row.top = row.values ? row.values.length : row.text.length;
       row.max = row.text.length;
+      row.topAmount = row.amounts[row.top - 1];
+      row.maxAmount = row.amounts[row.max - 1];
     });
     return rows;
   }
@@ -97,6 +117,14 @@ var Catalog = (function () {
       if (!bonus || !level) return "";
       return bonus.text[Math.min(level, bonus.max) - 1] || "";
     };
+    // What one level of a bonus is worth, which is what a target is set in.
+    variant.amount = function (bonusName, level) {
+      var bonus = byName[bonusName];
+      if (!bonus || !level) return 0;
+      return bonus.amounts[Math.min(level, bonus.max) - 1] || 0;
+    };
+    // The level a bonus is held at when an augment is stored: the highest that
+    // rolls, or the level that carries this amount.
     variant.slot = function (bonusName, level) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
@@ -104,15 +132,30 @@ var Catalog = (function () {
       if (!isFinite(n) || n < 1) n = bonus.top;
       return { name: bonusName, level: Math.min(bonus.top, n) };
     };
-    // Reads the first number in an effect, so "3-stud fire for 4 s" is level 1 at
-    // 3. An effect with no number is named by its level instead.
+    // The level whose amount is closest to this amount. Levels are the display;
+    // amounts are what a target and the search compare. A ladder that runs
+    // downward is matched on magnitude, so a preset can say -50.
+    variant.levelAt = function (bonusName, amount) {
+      var bonus = byName[bonusName];
+      if (!bonus || !bonus.amounts.length) return 0;
+      var best = 1;
+      var gap = Infinity;
+      for (var i = 0; i < bonus.amounts.length; i++) {
+        var diff = Math.abs(bonus.amounts[i] - Math.abs(amount));
+        if (diff < gap) {
+          gap = diff;
+          best = i + 1;
+        }
+      }
+      return best;
+    };
+    // The level holding exactly this amount, for reading a preset back.
     variant.levelOf = function (bonusName, amount) {
       var bonus = byName[bonusName];
       if (!bonus) return null;
-      for (var i = 0; i < bonus.text.length; i++) {
-        var found = String(bonus.text[i]).match(/-?[0-9]+(?:\.[0-9]+)?/);
-        var value = found ? Number(found[0]) : i + 1;
-        if (value === amount) return i + 1;
+      var want = Math.abs(amount);
+      for (var i = 0; i < bonus.amounts.length; i++) {
+        if (bonus.amounts[i] === want) return i + 1;
       }
       return null;
     };
@@ -128,9 +171,12 @@ var Catalog = (function () {
         targets[row[0]] = "no";
         return;
       }
-      var level = variant.levelOf(row[0], row[1]);
-      if (!level) return;
-      targets[row[0]] = "=" + level;
+      // A build names the amount, which is what a target is set in.
+      var bonus = variant.byName[row[0]];
+      if (!bonus) return;
+      var want = Math.abs(Number(row[1]));
+      if (!isFinite(want) || bonus.amounts.indexOf(want) < 0) return;
+      targets[row[0]] = "=" + want;
     });
     var extra = options || {};
     function allow(key, fallback) {
@@ -147,22 +193,22 @@ var Catalog = (function () {
   }
 
   var WEAPON = table("weapon", "Weapon", [
-    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
-    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
-    { name: "Explosive Rounds", color: "orange", text: [
+    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", unit: "%" },
+    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", unit: "%" },
+    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%", unit: "%" },
+    { name: "Explosive Rounds", color: "orange", unit: "%", text: [
       "10% chance, 3-stud blast",
       "15% chance, 3.5-stud blast",
       "20% chance, 4-stud blast",
       "25% chance, 4.5-stud blast"
     ] },
-    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
-    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
-    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
-    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
-    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
-    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs", unit: "arcs" },
+    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed", unit: "bleed" },
+    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced", unit: "pierce" },
+    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%", unit: "%" },
+    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
     { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
     { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
   ]);
@@ -170,15 +216,15 @@ var Catalog = (function () {
   var VARIANTS = [
     WEAPON,
     table("utility", "Utility", [
-      { name: "Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
-      { name: "Cooldown", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
-      { name: "Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
-      { name: "Turret Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Turret Fire Rate", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Turret Health", color: "green", values: [20, 40, 60], step: 20, peak: 100, fmt: "+{v}%" },
-      { name: "Fire Rounds", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} base burn" },
+      { name: "Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%", unit: "%" },
+      { name: "Cooldown", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%", unit: "%" },
+      { name: "Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
+      { name: "Turret Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+      { name: "Turret Fire Rate", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+      { name: "Turret Health", color: "green", values: [20, 40, 60], step: 20, peak: 100, fmt: "+{v}%", unit: "%" },
+      { name: "Fire Rounds", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} base burn", unit: "burn" },
       { name: "Twin Turret", color: "purple", text: ["Two turrets down"] },
-      { name: "Shock Dome", color: "purple", values: [4, 8, 12], step: 4, peak: 16, fmt: "{v} damage per second" }
+      { name: "Shock Dome", color: "purple", values: [4, 8, 12], step: 4, peak: 16, fmt: "{v} damage per second", unit: "dps" }
     ], [
       ["Shock Trap", [
         ["Radius", 50],
@@ -193,16 +239,16 @@ var Catalog = (function () {
       ]]
     ]),
     table("throwable", "Throwable", [
-      { name: "Effect Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
-      { name: "Recharge", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
-      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
-      { name: "Throwable Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
-      { name: "Lingering Fire", color: "orange", text: [
+      { name: "Effect Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%", unit: "%" },
+      { name: "Recharge", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%", unit: "%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
+      { name: "Throwable Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+      { name: "Lingering Fire", color: "orange", unit: "studs", text: [
         "3-stud fire for 4 s",
         "3.5-stud fire for 6 s",
         "4-stud fire for 8 s"
       ] },
-      { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments" },
+      { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments", unit: "frag" },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ], [
       ["Throwing Axe", [
@@ -234,17 +280,17 @@ var Catalog = (function () {
       ], { allowOverflow: 1 }]
     ]),
     table("demolition", "Demolition", [
-      { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
-      { name: "Swing Speed", color: "red", values: [8, 16, 24], step: 8, peak: 40, fmt: "+{v}%" },
-      { name: "Wide Sweep", color: "blue", values: [1, 2, 3], step: 1, peak: 4, fmt: function (v) {
+      { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
+      { name: "Swing Speed", color: "red", values: [8, 16, 24], step: 8, peak: 40, fmt: "+{v}%", unit: "%" },
+      { name: "Wide Sweep", color: "blue", values: [1, 2, 3], step: 1, peak: 4, unit: "studs", fmt: function (v) {
         return "+" + v + (v === 1 ? " stud" : " studs") + " of sweep";
       } },
-      { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%" },
-      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
-      { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%" },
-      { name: "Seismic Strike", color: "purple", text: ["6-stud shockwave on rock"] },
-      { name: "Bloodfuel", color: "purple", text: ["25% of the tank a kill"] },
-      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second" },
+      { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%", unit: "%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
+      { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%", unit: "%" },
+      { name: "Seismic Strike", color: "purple", unit: "studs", text: ["6-stud shockwave on rock"] },
+      { name: "Bloodfuel", color: "purple", unit: "%", text: ["25% of the tank a kill"] },
+      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second", unit: "burn/s" },
       { name: "Aftershock", color: "purple", text: ["A second, smaller blast"] },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ], [
@@ -316,46 +362,44 @@ var Catalog = (function () {
     return Math.min(QUALITY, n);
   }
 
-  function values(max) {
-    var out = ["no", "any"];
-    for (var n = 1; n <= max; n++) out.push(String(n));
-    return out;
-  }
-
-  function label(value) {
-    if (value === "no") return "No";
-    if (value === "any") return "Any";
-    return roman(Number(value));
-  }
-
-  function targetOptions(max) {
-    var out = ["no", "any"];
-    for (var n = 1; n <= max; n++) {
-      OPS.forEach(function (op) { out.push(op.id + n); });
-    }
-    return out;
-  }
-
-  function targetValue(target) {
+  // A target is the amount a set's bonuses should reach, not a level: a level
+  // means a different amount on each ladder. Amounts are magnitudes, so a
+  // penalty that runs downward compares like any other.
+  function targetAmount(target) {
     if (target === "no" || target === "any") return target;
-    return String(Number(String(target).replace(/[^0-9]/g, "")));
+    return String(Number(String(target).replace(/[^0-9.]/g, "")));
   }
 
-  // Fewest and most entries that can fill a target, as [low, high].
-  function entryRange(target, top, cap) {
+  // Every amount the ladder actually has, in ascending order. Stepping walks
+  // this list; typing may land anywhere.
+  function targetAmounts(bonus) {
+    var seen = {};
+    var out = [];
+    bonus.amounts.forEach(function (amount) {
+      if (seen[amount]) return;
+      seen[amount] = true;
+      out.push(amount);
+    });
+    out.sort(function (a, b) { return a - b; });
+    return out.map(String);
+  }
+
+  // Fewest and most entries that can fill a target, as [low, high]. One augment
+  // supplies at most what its highest rolling level is worth.
+  function entryRange(target, topAmount, maxAmount) {
     var text = String(target == null ? "any" : target);
-    if (!top || text === "no") return [0, 0];
-    var full = Math.ceil(cap / top);
+    if (!topAmount || text === "no") return [0, 0];
+    var full = Math.ceil(maxAmount / topAmount);
     if (text === "any") return [0, full];
-    var n = Math.min(Math.max(0, Number(targetValue(text)) || 0), cap);
-    var least = Math.ceil(n / top);
+    var n = Math.min(Math.max(0, Number(targetAmount(text)) || 0), maxAmount);
+    var least = Math.ceil(n / topAmount);
     if (targetOp(text) === "<=") return [0, least];
     if (targetOp(text) === ">=") return [least, full];
     return [least, least];
   }
 
-  function bonusCount(target, top, cap) {
-    var bounds = entryRange(target, top, cap);
+  function bonusCount(target, topAmount, maxAmount) {
+    var bounds = entryRange(target, topAmount, maxAmount);
     return range(bounds[0], bounds[1]);
   }
 
@@ -370,8 +414,12 @@ var Catalog = (function () {
 
   function makeTarget(value, op) {
     if (value === "no" || value === "any") return value;
+    // A blank or zero target is not an amount any ladder has, so it means the
+    // bonus is ruled out rather than wanted at zero.
+    var amount = Number(value);
+    if (!isFinite(amount) || amount <= 0) return op === ">=" || op === ">" ? "any" : "no";
     var known = OPS.some(function (row) { return row.id === op; });
-    return (known ? op : ">=") + Number(value);
+    return (known ? op : ">=") + amount;
   }
 
   return {
@@ -385,10 +433,8 @@ var Catalog = (function () {
     bonusCount: bonusCount,
     entryRange: entryRange,
     quality: quality,
-    values: values,
-    label: label,
-    targetOptions: targetOptions,
-    targetValue: targetValue,
+    targetAmounts: targetAmounts,
+    targetAmount: targetAmount,
     targetOp: targetOp,
     makeTarget: makeTarget
   };

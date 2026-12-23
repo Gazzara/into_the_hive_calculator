@@ -21,11 +21,11 @@ var Search = (function () {
     return a < b ? -1 : a > b ? 1 : 0;
   }
 
-  // [low, high, rejectedBucket, cap]. "No" rejects past the ceiling into Unmet
-  // Excludes; everything else sends it to Totally Wasted.
+  // [low, high, rejectedBucket, cap] in amounts. "No" rejects past the ceiling
+  // into Unmet Excludes; everything else sends it to Totally Wasted.
   function parseTarget(value, cap) {
     var text = String(value == null ? "any" : value);
-    var n = Number(text.replace(/[^0-9]/g, ""));
+    var n = Number(text.replace(/[^0-9.]/g, ""));
     if (text === "no") return [0, 0, 0, cap];
     if (!isFinite(n) || !n) return [0, cap, 1, cap];
     if (text.indexOf("<=") === 0) return [0, Math.min(n, cap), 1, cap];
@@ -40,8 +40,8 @@ var Search = (function () {
     var bonuses = variant.bonuses;
     for (var i = 0; i < bonuses.length; i++) {
       var target = targets[bonuses[i].name];
-      var row = parseTarget(target, bonuses[i].max);
-      row.push(Catalog.entryRange(target, bonuses[i].top, bonuses[i].max)[0]);
+      var row = parseTarget(target, bonuses[i].maxAmount);
+      row.push(Catalog.entryRange(target, bonuses[i].topAmount, bonuses[i].maxAmount)[0]);
       rows.push(row);
     }
     return rows;
@@ -82,7 +82,8 @@ var Search = (function () {
     return out;
   }
 
-  // Everything needed to draw one result row.
+  // Everything needed to draw one result row. Bonuses add by amount, not by
+  // level, so a set mixing ladders still totals correctly.
   function describe(variant, combo, slots, data) {
     var bonuses = variant.bonuses;
     var order = variant.order;
@@ -96,12 +97,14 @@ var Search = (function () {
         if (!slot) continue;
         var at = order[slot.name];
         if (at === undefined) continue;
+        var amount = variant.amount(slot.name, slot.level);
         parts[at].push(slot.level);
-        counts[at] = Math.min(counts[at] + slot.level, bonuses[at].max);
+        counts[at] = Math.min(counts[at] + amount, bonuses[at].maxAmount);
       }
     }
     // A bonus lands on one row only: signed if it misses or overfills, unsigned if
-    // it answers its target.
+    // it answers its target. Totals are amounts; the level is only how they read,
+    // so the results table keeps its roman numerals.
     var plus = [];
     var minus = [];
     var wanted = [];
@@ -110,26 +113,33 @@ var Search = (function () {
       var name = bonuses[index].name;
       var have = counts[index];
       var made = parts[index];
-      var cap = bonuses[index].max;
+      var cap = bonuses[index].maxAmount;
       var room = cap;
       var partial = 0;
       for (var m = 0; m < made.length; m++) {
         var level = made[m];
         if (level <= 0) continue;
         if (room <= 0) break;
-        if (level > room) partial += level - room;
-        room -= level;
+        var worth = variant.amount(name, level);
+        if (worth > room) partial += worth - room;
+        room -= worth;
       }
       var gap = split(slots[index], have);
       if (gap[1] || gap[2]) outside += 1;
       if (gap[0]) {
-        minus.push({ name: name, level: gap[0], parts: [], partial: 0 });
+        minus.push({ name: name, level: variant.levelAt(name, gap[0]), amount: gap[0], parts: [], partial: 0 });
       } else if (!have) {
         continue;
-      } else if (gap[1] || gap[2] || made.length > slots[index][4]) {
-        plus.push({ name: name, level: have, parts: made, partial: partial });
       } else {
-        wanted.push({ name: name, level: have, parts: made, partial: partial });
+        var shown = {
+          name: name,
+          level: variant.levelAt(name, have),
+          amount: have,
+          parts: made,
+          partial: partial
+        };
+        if (gap[1] || gap[2] || made.length > slots[index][4]) plus.push(shown);
+        else wanted.push(shown);
       }
     }
     var pieces = [];
@@ -149,7 +159,7 @@ var Search = (function () {
     };
   }
 
-  // Augments that may take part, each as a sorted list of [bonusIndex, level].
+  // Augments that may take part, each as a sorted list of [bonusIndex, amount].
   function pool(variant, augments, ignoreExcludes) {
     var picks = [];
     var excluded = 0;
@@ -160,7 +170,7 @@ var Search = (function () {
         var slot = aug.bonuses[e];
         if (!slot) continue;
         var at = variant.order[slot.name];
-        if (at !== undefined) held.push([at, slot.level]);
+        if (at !== undefined) held.push([at, variant.amount(slot.name, slot.level)]);
       }
       held.sort(function (a, b) { return a[0] - b[0]; });
       if (aug.excluded) {

@@ -20,11 +20,17 @@ var Store = (function () {
     return cleanInt(value, 0, 0, Infinity);
   }
 
-  // A target this bonus can actually take; anything else becomes "any".
-  function cleanTarget(value, max) {
-    var allowed = Catalog.targetOptions(max);
-    if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
-    return "any";
+  // A target this bonus can actually take. The picker offers a fixed list, so
+  // this only checks the shape and clamps to the ceiling. Zero is never an
+  // amount, so it reads as the bonus being ruled out.
+  function cleanTarget(value, bonus) {
+    var text = typeof value === "string" ? value.trim() : "";
+    if (text === "no" || text === "any") return text;
+    var op = Catalog.targetOp(text);
+    if (op === null) return "any";
+    var amount = Number(Catalog.targetAmount(text));
+    if (!isFinite(amount) || amount <= 0) return op === ">=" ? "any" : "no";
+    return op + Math.min(amount, bonus.maxAmount);
   }
 
   function cleanAugments(variant, rows) {
@@ -66,7 +72,7 @@ var Store = (function () {
         targets: {}
       };
       variant.bonuses.forEach(function (bonus) {
-        shot.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
+        shot.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus);
       });
       out.push(shot);
     });
@@ -102,7 +108,7 @@ var Store = (function () {
       presets: cleanPresets(variant, ui.presets)
     };
     variant.bonuses.forEach(function (bonus) {
-      loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
+      loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus);
     });
     return {
       ui: loaded,
@@ -219,6 +225,12 @@ var Store = (function () {
             name: bonus.name,
             color: bonus.color,
             max: bonus.max,
+            top: bonus.top,
+            unit: bonus.unit || "",
+            amounts: bonus.amounts,
+            text: bonus.text,
+            topAmount: bonus.topAmount,
+            maxAmount: bonus.maxAmount,
             target: ui.targets[bonus.name]
           };
         }),
@@ -328,7 +340,7 @@ var Store = (function () {
         break;
       case "target":
         if (variant.caps[op.name] !== undefined) {
-          ui.targets[op.name] = cleanTarget(op.target, variant.caps[op.name]);
+          ui.targets[op.name] = cleanTarget(op.target, variant.byName[op.name]);
           stale = true;
         }
         break;

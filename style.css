@@ -13,10 +13,11 @@
   --ctl-h: 1.75rem;     /* 28px */
   --ctl-h-sm: 1.5rem;   /* 24px */
 
-  /* The two selects overlap by a pixel, so the pair is a pixel narrower. */
+  /* The two selects overlap by a pixel, so the pair is a pixel narrower. The
+     widths themselves are measured per page in the picker, so a page with short
+     effects stays narrow while every row on it still lines up. */
   --op-w: 5.4rem;
-  --target-w: 3.4rem;
-  --joined-w: calc(var(--op-w) + var(--target-w) - 1px);
+  --target-w: 12.4rem;
   /* One bonus entry: the name and its level, joined. */
   --slot-w: 9.5rem;
   --level-w: 3.2rem;
@@ -194,13 +195,16 @@ input[type="number"] { width: 4.5rem; }
 }
 .stepper button.arrow svg { display: block; width: 14px; height: 14px; }
 .stepper button.arrow:hover { color: var(--text); }
+/* The target is picked from the amounts the ladder has, plus Any and No. */
 select.target {
   width: var(--target-w);
+  min-width: 0;
   height: var(--ctl-h);
   padding: 0 2px;
   font-weight: 600;
   text-align: center;
   text-align-last: center;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   color: var(--muted);
   appearance: none;
@@ -209,20 +213,21 @@ select.target {
 }
 select.target::-ms-expand { display: none; }
 select.target.pos { color: #6dca86; background: #1a2820; border-color: #2d4a38; }
-/* A numeric target takes its level's quality color. */
-select.target.pos[data-q] {
-  color: var(--q);
-  background: var(--q-bg);
-  border-color: var(--q-line);
-}
 select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
 select.target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
-/* The effect preview, in a fixed-width column. */
-td.effect { color: var(--muted); font-size: 12px; white-space: nowrap; }
-td.effect:empty::after { content: "\2014"; opacity: 0.3; }
+/* The approximate bonus level, in the quality color of the level it names. */
+td.approx {
+  color: var(--q);
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+td.approx:empty::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
 /* The entry count, tabular and centred. */
 td.count, th.count { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.count { color: var(--muted); font-size: 12px; }
+td.count { color: var(--text); }
 /* Headings centred over the controls they name. */
 #bonusTable th { text-align: center; }
 .bonus { display: inline-flex; align-items: center; gap: var(--gap-xs); vertical-align: middle; }
@@ -243,16 +248,31 @@ td.count { color: var(--muted); font-size: 12px; }
 .bonus button:disabled { cursor: default; opacity: 0.35; }
 .joined { display: inline-flex; align-items: stretch; }
 .joined select { border-radius: 0; }
-/* Overlap the shared border only while both selects show. */
+/* Overlap the shared border only while both halves show. */
 .joined:not(.wide) select + select { margin-left: -1px; }
 .joined select:first-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
 .joined select:last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
-/* On No and Any the value takes the whole width; both states measure --joined-w. */
-.joined.wide select.op { display: none; }
-.joined.wide select.target {
-  width: var(--joined-w);
+/* A single-level bonus has no comparator, so its value box spans the whole pair
+   width. That keeps every row on the page exactly the same width, which is what
+   the eye reads as aligned; the saving comes from the boxes themselves being
+   measured to their content. */
+.joined.solo select.target {
+  width: calc(var(--op-w) + var(--target-w) - 1px);
   border-radius: 4px;
 }
+/* The comparator's slot is folded into the value on No and Any, so this state
+   measures exactly what a numeric row does and the column never moves. The width
+   is the pair minus their shared overlap. */
+.joined.wide select.op { display: none; }
+.joined.wide select.target {
+  width: calc(var(--op-w) + var(--target-w) - 1px);
+  border-radius: 4px;
+  background: #101218;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.joined.wide select.target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
+.joined.wide select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
 select.op {
   width: var(--op-w);
   height: var(--ctl-h);
@@ -278,6 +298,11 @@ select.op.muted {
 }
 select.op.muted option { color: var(--text); }
 select.op:disabled { opacity: 1; }
+/* A target's options are colored by what they are, not by the state the control
+   happens to be in: an amount is always green, No red, Any amber. Inheriting
+   would paint every amount red while the row reads No. */
+select.target option { color: #6dca86; background: #101218; }
+select.target option[value="no"] { color: #e06a6a; }select.target option[value="any"] { color: #e8c86a; }
 button { cursor: pointer; background: #242833; }
 button:hover { background: #2c313e; }
 #calc, #addAugment { color: #e3ffe9; background: #2d7a48; border-color: #6dca86; }
