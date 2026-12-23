@@ -3,6 +3,7 @@ var Store = (function () {
 
   var KEY = "into-the-hive";
   var FORMAT = "into-the-hive-config";
+  var BUILD = "into-the-hive-build";
   var SLOTS = Catalog.SLOTS;
   var PICK = Catalog.PICK;
   var ENTRIES = Catalog.ENTRIES;
@@ -158,7 +159,7 @@ var Store = (function () {
   }
 
   // Everything configurable, for moving between machines. The active tab is left
-  // out since it is not configuration.
+  // out since it is not configuration. Compact, so the text fits in one line.
   function exportJSON() {
     var variants = {};
     Catalog.VARIANTS.forEach(function (variant) {
@@ -181,7 +182,7 @@ var Store = (function () {
       format: FORMAT,
       version: Migrate.VERSION,
       data: { variants: variants }
-    }, null, 2) + "\n";
+    });
   }
 
   // Importing keeps the pane and variant in view, since those are not config.
@@ -202,6 +203,60 @@ var Store = (function () {
     state.ui.variant = variant;
     refresh(true);
     return save();
+  }
+
+  // One build: the calculator inputs for the variant on screen, plus the preset
+  // name it is saved under. The inventory is left out, since a build is shared to
+  // be tried against someone else's augments.
+  function exportBuild(name) {
+    var held = current();
+    var ui = held.ui;
+    return JSON.stringify({
+      format: BUILD,
+      version: Migrate.VERSION,
+      variant: state.ui.variant,
+      name: String(name || ""),
+      ui: {
+        pick: ui.pick,
+        autoCalc: ui.autoCalc,
+        ignoreExcludes: ui.ignoreExcludes,
+        allowInclude: ui.allowInclude,
+        allowExclude: ui.allowExclude,
+        allowOverflow: ui.allowOverflow,
+        targets: ui.targets
+      }
+    });
+  }
+
+  // A build lands in the variant it names, so importing one while another variant
+  // is on screen still fills the right inputs. It replaces the whole input state,
+  // the way importing a configuration does: anything the build leaves out falls
+  // back to its default. The inventory and presets are not part of a build, so
+  // they stay as they are. Returns the variant it went to and the preset name it
+  // carried, or false when the text is not a build.
+  function importBuild(text) {
+    var raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (err) {
+      return false;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+    if (raw.format !== BUILD) return false;
+    if (!raw.ui) return false;
+    // An unnamed variant stays where the reader is, rather than jumping to the
+    // first tab on a typo.
+    var id = Catalog.VARIANTS.some(function (row) { return row.id === raw.variant; })
+      ? raw.variant : state.ui.variant;
+    var held = state.data.variants[id];
+    var fresh = cleanVariant(Catalog.variant(id), { ui: raw.ui });
+    fresh.ui.presets = held.ui.presets;
+    held.ui = fresh.ui;
+    state.ui.variant = id;
+    cache.results = null;
+    refresh(true);
+    if (!save()) return false;
+    return { variant: id, name: String(raw.name || "").trim() };
   }
 
   function current() {
@@ -470,6 +525,8 @@ var Store = (function () {
     apply: apply,
     save: save,
     exportJSON: exportJSON,
-    importJSON: importJSON
+    importJSON: importJSON,
+    exportBuild: exportBuild,
+    importBuild: importBuild
   };
 })();

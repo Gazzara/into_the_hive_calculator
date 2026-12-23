@@ -114,44 +114,136 @@ function wireShell() {
     if (block.scrollLeft !== before) event.preventDefault();
   }, { passive: false });
 
-  $("exportConfig").addEventListener("click", () => {
-    const blob = new Blob([Store.exportJSON()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "into_the_hive_calculator-" + stamp() + ".json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  });
+  wireConfigDialog();
+}
 
-  $("importConfig").addEventListener("click", () => $("importFile").click());
+// One wiring for both JSON popups: they differ only in what they export, how the
+// text is applied, and the filename they save under.
+const JSON_DIALOGS = [
+  {
+    id: "config",
+    name: "configuration",
+    file: () => "into_the_hive_calculator-" + stamp() + ".json",
+    text: () => Store.exportJSON(),
+    apply: (text) => {
+      if (!Store.importJSON(text)) return false;
+      for (const id of SORTABLE) delete sortState[id];
+      return true;
+    }
+  },
+  {
+    id: "build",
+    name: "build",
+    file: () => "into_the_hive_build-" + view.ui.variant + "-" + stamp() + ".json",
+    text: () => Store.exportBuild($("presetName").value.trim()),
+    apply: (text) => {
+      const got = Store.importBuild(text);
+      if (!got) return false;
+      // A build carries its name, so the box it came from shows it. Without one,
+      // the box is cleared rather than keeping an unrelated name.
+      presetDrafts[got.variant] = got.name;
+      return true;
+    }
+  }
+];
 
-  $("importFile").addEventListener("change", async () => {
-    const input = $("importFile");
-    const file = input.files && input.files[0];
-    if (!file) return;
-    let text = "";
-    try {
-      text = await file.text();
-    } catch (err) {
-      notify("Could not read that file", true);
+function wireConfigDialog() {
+  for (const held of JSON_DIALOGS) {
+    const id = held.id;
+    $(id + "Btn").addEventListener("click", () => {
+      // A note still waiting to be saved belongs in the export.
+      if (pendingOp) act(pendingOp, "none");
+      $(id + "Text").value = held.text();
+      $(id + "Dialog").showModal();
+    });
+
+    const apply = (text) => {
+      if (!text.trim()) {
+        notify("There is nothing to import", true);
+        return;
+      }
+      if (!held.apply(text)) {
+        notify("That is not a valid " + held.name, true);
+        return;
+      }
+      view = Store.view();
+      paint();
+      $("status").textContent = "Saved";
+      notify("Imported " + held.name);
+      $(id + "Dialog").close();
+    };
+
+    $(id + "Apply").addEventListener("click", () => apply($(id + "Text").value));
+
+    $(id + "Copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($(id + "Text").value);
+        notify("Copied to clipboard");
+      } catch (err) {
+        // Without a secure context the clipboard API is absent, so the box is
+        // selected for a manual copy instead.
+        $(id + "Text").select();
+        notify("Select the text and copy it", true);
+      }
+    });
+
+    $(id + "Paste").addEventListener("click", async () => {
+      let text = "";
+      try {
+        text = await navigator.clipboard.readText();
+      } catch (err) {
+        notify("Could not read the clipboard", true);
+        return;
+      }
+      apply(text);
+    });
+
+    $(id + "Save").addEventListener("click", () => download($(id + "Text").value, held.file()));
+
+    $(id + "Load").addEventListener("click", () => $(id + "File").click());
+
+    $(id + "File").addEventListener("change", async () => {
+      const input = $(id + "File");
+      const file = input.files && input.files[0];
+      if (!file) return;
+      let text = "";
+      try {
+        text = await file.text();
+      } catch (err) {
+        notify("Could not read that file", true);
+        input.value = "";
+        return;
+      }
       input.value = "";
-      return;
-    }
-    if (!Store.importJSON(text)) {
-      notify("That file is not a valid configuration", true);
-      input.value = "";
-      return;
-    }
-    for (const id of SORTABLE) delete sortState[id];
-    view = Store.view();
-    paint();
-    $("status").textContent = "Saved";
-    notify("Configuration imported");
-    input.value = "";
-  });
+      apply(text);
+    });
+
+    $(id + "Close").addEventListener("click", () => $(id + "Dialog").close());
+
+    // A click on the backdrop closes the popup. The dialog element also covers
+    // its own padding, which reads as inside the box, so the point must fall
+    // outside the box as well as on the element itself.
+    $(id + "Dialog").addEventListener("click", (event) => {
+      const dialog = event.currentTarget;
+      if (event.target !== dialog) return;
+      const box = dialog.getBoundingClientRect();
+      const outside = event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom;
+      if (outside) dialog.close();
+    });
+  }
+}
+
+function download(text, name) {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 wireShell();

@@ -173,6 +173,14 @@ input, button, select {
 }
 /* Working height for every control; a checkbox keeps its native size. */
 input, button, select { height: var(--ctl-h); }
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: #101218;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
 input[type="checkbox"] { height: auto; margin: 0; }
 input[type="number"] { width: 4.5rem; }
 /* The stepper is one control: a pair of chevrons and a box, all the working
@@ -307,14 +315,12 @@ td.approx {
   vertical-align: middle;
 }
 td.approx:empty::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
-/* The entry count, tabular and centred. */
+/* The entry count, tabular and centred. An empty count means no entry can fill
+   the target, so it draws the same dash an empty Bonus Level does. A range that
+   starts at zero is a real span and keeps its numbers. */
 td.count, th.count { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.count { color: var(--text); }
-/* A lone zero means no entry can fill the target, so it reads as the same dash an
-   empty Bonus Level shows. A range that starts at zero is a real span and keeps
-   its numbers. The text is hidden rather than removed, so sorting still sees it. */
-td.count.none { color: transparent; font-variant-numeric: normal; }
-td.count.none::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
+td.count:empty::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
 /* Headings centred over the controls they name. */
 #bonusTable th { text-align: center; }
 /* A column edge between the bonus name and its controls, a shade brighter than a
@@ -490,6 +496,54 @@ button.drop svg { display: block; width: 14px; height: 14px; }
 #presetDialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 #presetDialog .controls { margin: var(--gap-lg) 0 0; }
 #presetDelete { color: #ffe4e4; background: #8a3438; border-color: #e07a6a; }
+/* The JSON popups hold the text as one line, so the box scrolls sideways. */
+dialog.json {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 16px;
+  width: min(60rem, calc(100% - 32px));
+}
+dialog.json::backdrop { background: rgba(0, 0, 0, 0.55); }
+/* The title row carries the file buttons on its right. */
+dialog.json .head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-lg);
+  margin-bottom: var(--gap-md);
+}
+dialog.json .head h2 { margin: 0; }
+dialog.json .head-actions { margin-left: auto; }
+dialog.json textarea {
+  display: block;
+  width: 100%;
+  height: 7rem;
+  resize: vertical;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  white-space: pre;
+  overflow: auto;
+}
+dialog.json .controls { margin: var(--gap-md) 0 0; }
+/* Green saves and applies; red loads and closes. */
+#configSave, #configApply, #buildSave, #buildApply {
+  color: #e3ffe9;
+  background: #2d7a48;
+  border-color: #6dca86;
+}
+#configLoad, #buildLoad {
+  color: #ffe4e4;
+  background: #8a3438;
+  border-color: #e07a6a;
+}
+#configSave:hover:not(:disabled), #configApply:hover:not(:disabled),
+#buildSave:hover:not(:disabled), #buildApply:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.3), 0 0 10px rgba(var(--glow-green), 0.2);
+}
+#configLoad:hover:not(:disabled), #buildLoad:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(var(--glow-red), 0.3), 0 0 10px rgba(var(--glow-red), 0.2);
+}
 .controls.after { margin-top: var(--gap-lg); }
 table { width: 100%; border-collapse: collapse; }
 table.fit { width: max-content; }

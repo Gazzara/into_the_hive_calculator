@@ -379,10 +379,10 @@ function bonusPicker(bonus, levelCell, countCell) {
     levelCell.textContent = level ? (exact ? "" : "~") + Catalog.roman(level) : "";
     if (level) levelCell.dataset.q = String(Catalog.quality(level));
     else delete levelCell.dataset.q;
-    countCell.textContent = Catalog.bonusCount(bonus.target, bonus.topAmount, bonus.maxAmount);
     // A lone zero means nothing can fill the target, so it draws the same dash an
     // empty Bonus Level does. A range starting at zero is a real span and keeps it.
-    countCell.classList.toggle("none", countCell.textContent === "0");
+    const count = Catalog.bonusCount(bonus.target, bonus.topAmount, bonus.maxAmount);
+    countCell.textContent = count === "0" ? "" : count;
   };
 
   const down = document.createElement("button");

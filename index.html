@@ -13,9 +13,7 @@
   <h1>Into the Hive</h1>
   <div class="head-actions">
     <span id="status">Loading&hellip;</span>
-    <button type="button" id="exportConfig">Export</button>
-    <button type="button" id="importConfig">Import</button>
-    <input id="importFile" type="file" accept="application/json,.json" hidden>
+    <button type="button" id="configBtn">Import / Export</button>
   </div>
 </header>
 <div id="toast" hidden>Could not save</div>
@@ -75,6 +73,7 @@
       </label>
       <button type="button" id="savePreset">Save</button>
       <span id="presetList"></span>
+      <button type="button" id="buildBtn" class="push">Import / Export</button>
     </div>
     <div class="block targets">
     <div class="controls">
@@ -161,6 +160,40 @@
     <button type="button" id="presetDelete">Delete</button>
     <button type="button" id="presetClose" class="push">Close</button>
   </div>
+</dialog>
+<dialog id="configDialog" class="json">
+  <div class="head">
+    <h2>Import / Export All Data</h2>
+    <div class="head-actions">
+      <button type="button" id="configSave">Save to File</button>
+      <button type="button" id="configLoad">Load from File</button>
+    </div>
+  </div>
+  <textarea id="configText" spellcheck="false" aria-label="Configuration JSON"></textarea>
+  <div class="controls">
+    <button type="button" id="configApply">Apply</button>
+    <button type="button" id="configCopy">Copy to Clipboard</button>
+    <button type="button" id="configPaste">Load from Clipboard</button>
+    <button type="button" id="configClose" class="push">Close</button>
+  </div>
+  <input id="configFile" type="file" accept="application/json,.json" hidden>
+</dialog>
+<dialog id="buildDialog" class="json">
+  <div class="head">
+    <h2>Import / Export Calculator Input</h2>
+    <div class="head-actions">
+      <button type="button" id="buildSave">Save to File</button>
+      <button type="button" id="buildLoad">Load from File</button>
+    </div>
+  </div>
+  <textarea id="buildText" spellcheck="false" aria-label="Build JSON"></textarea>
+  <div class="controls">
+    <button type="button" id="buildApply">Apply</button>
+    <button type="button" id="buildCopy">Copy to Clipboard</button>
+    <button type="button" id="buildPaste">Load from Clipboard</button>
+    <button type="button" id="buildClose" class="push">Close</button>
+  </div>
+  <input id="buildFile" type="file" accept="application/json,.json" hidden>
 </dialog>
 </main>
 <script src="catalog.js"></script>
