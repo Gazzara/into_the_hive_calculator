@@ -274,18 +274,21 @@ var Store = (function () {
     var variant = Catalog.variant(variantId);
     var augments = [];
     var labels = [];
+    var origins = [];
     (variant.pool || []).forEach(function (other) {
       if (other.id === variant.id) return;
       state.data.variants[other.id].data.augments.forEach(function (aug, i) {
         augments.push(aug);
         labels.push(PREFIXES[other.id] + (i + 1));
+        origins.push({ variant: other.id, row: i });
       });
     });
     state.data.variants[variant.id].data.augments.forEach(function (aug, i) {
       augments.push(aug);
       labels.push(String(i + 1));
+      origins.push({ variant: variant.id, row: i });
     });
-    return { augments: augments, labels: labels };
+    return { augments: augments, labels: labels, origins: origins };
   }
 
   function view() {
@@ -350,7 +353,8 @@ var Store = (function () {
         ignoreExcludes: held.ui.ignoreExcludes,
         targets: held.ui.targets,
         augments: feed.augments,
-        labels: feed.labels
+        labels: feed.labels,
+        origins: feed.origins
       });
       cache.stale = false;
       cache.page = 0;

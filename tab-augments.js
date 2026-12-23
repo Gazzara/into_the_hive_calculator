@@ -1,15 +1,12 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// What the inventory filter is set to, and the variant it was typed for. A tab
-// change clears it, since another kind's augments share few of these names.
+// What the inventory filter is set to, and the variant it was typed for.
 let augFilter = "";
 let augFilterVariant = null;
 
-// Whether a row answers the filter. The query reads the row's number, each bonus
-// with its level, and the note. A level answers to its numeral or its digit, so
-// "Piercing III" and "Piercing 3" find the same row; a pooled kind's spelling
-// counts too, e.g. Fire Rate for Swing Speed.
+// A level answers to its numeral or its digit, so "Piercing III" and "Piercing 3"
+// find the same row.
 function augMatches(aug, i, query) {
   if (!query) return true;
   const variant = currentVariant();
@@ -17,15 +14,12 @@ function augMatches(aug, i, query) {
   for (const slot of aug.bonuses) {
     if (!slot) continue;
     const row = variant.rowOf(slot.name);
-    // A merged row reads with both names, e.g. "Swing Speed / Fire Rate", so each
-    // name is searched on its own.
     const names = [slot.name];
     if (row && row.label) names.push(...row.label.split("/").map((part) => part.trim()));
     for (const name of names) {
       phrases.push(name, name + " " + Catalog.roman(slot.level), name + " " + slot.level);
     }
   }
-  // One line, so a query can span a name and its level, e.g. "Piercing III".
   return phrases.join(" ").toLowerCase().includes(query);
 }
 
@@ -123,25 +117,19 @@ function slotPicker(aug, i, slot, held) {
 function paintAugments() {
   const body = $("augments");
   body.innerHTML = "";
-  // A tab change empties the box, since the query was typed for another kind's
-  // augments and would hide most of this list for no visible reason.
   if (augFilterVariant !== view.ui.variant) {
     augFilter = "";
     augFilterVariant = view.ui.variant;
     $("augFilter").value = "";
   }
-  // Only this variant's own augments are listed, numbered from 1 like every other
-  // tab. A pooled kind's augments feed the calculator from their own tab, and are
-  // labelled with a prefix there so the two can never be confused.
-  // A filter narrows the list to the rows it names. Numbers stay the augment's own,
-  // so inserting beside a row still lands where that number says; only dragging is
-  // off, since a drop could not tell which hidden row it fell between.
+  // A filtered list keeps each row's own number, so the insert gaps still land in
+  // the right place; dragging cannot, since a drop cannot tell which hidden row it
+  // fell between.
   const filtering = !!augFilter;
   let shown = 0;
   view.data.augments.forEach((aug, i) => {
     if (!augMatches(aug, i, augFilter)) return;
     shown += 1;
-    // A gap above each row, revealing an insert button on hover.
     body.append(insertRow(i));
 
     const tr = document.createElement("tr");
@@ -220,14 +208,11 @@ function paintAugments() {
 
     body.append(tr);
   });
-  // A final gap adds the last row, the same way the Add Augment button does. It is
-  // left out while filtering: a partial list has no end to append to.
+  // A partial list has no end to append to.
   if (!filtering) body.append(insertRow(view.data.augments.length));
   paintFilterNote(filtering, shown);
 }
 
-// What the filter is doing, said beside the box: how many rows it matched, or why
-// nothing did.
 function paintFilterNote(filtering, shown) {
   const note = $("augFilterNote");
   if (!filtering) {
@@ -262,9 +247,8 @@ function insertRow(at) {
   return tr;
 }
 
-// Add a row at a position, then put the cursor in its first bonus entry. A new row
-// is blank, so it cannot answer a filter and would land out of sight: the box is
-// emptied first, so the row appears where it was added.
+// A new row is blank, so it cannot answer a filter and would land out of sight:
+// the box is emptied first, so the row appears where it was added.
 function addAugment(at) {
   if (augFilter) {
     augFilter = "";
@@ -274,8 +258,6 @@ function addAugment(at) {
   const rows = $("augments").querySelectorAll("tr.aug");
   const added = at === undefined ? rows[rows.length - 1] : rows[at];
   if (!added) return;
-  // Scroll the block's bottom into view, so the new row and the button below it
-  // both land on screen under the sticky header.
   const block = added.closest(".block");
   if (block) {
     const box = block.getBoundingClientRect();
@@ -334,6 +316,28 @@ function paintAugmentStats() {
     tr.append(nums);
     body.append(tr);
   }
+}
+
+// A result may name an augment pooled from another kind, so the tab that owns it
+// is the one shown.
+function jumpToAugment(variantId, row) {
+  hideTip();
+  if (augFilter) {
+    augFilter = "";
+    $("augFilter").value = "";
+  }
+  if (view.ui.variant !== variantId) act({ op: "tab", tab: variantId }, "none");
+  if (view.ui.sub !== "inventory") act({ op: "sub", sub: "inventory" }, "none");
+  view = Store.view();
+  paint();
+
+  const tr = $("augments").querySelectorAll("tr.aug")[row];
+  if (!tr) return;
+  tr.classList.add("jump");
+  tr.scrollIntoView({ block: "center", behavior: "smooth" });
+  const first = tr.querySelector("select.fx");
+  if (first) first.focus({ preventScroll: true });
+  setTimeout(() => tr.classList.remove("jump"), 1600);
 }
 
 function wireAugments() {
