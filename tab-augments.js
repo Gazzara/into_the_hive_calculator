@@ -329,6 +329,7 @@ function jumpToAugment(variantId, row) {
   if (view.ui.variant !== variantId) act({ op: "tab", tab: variantId }, "none");
   if (view.ui.sub !== "inventory") act({ op: "sub", sub: "inventory" }, "none");
   view = Store.view();
+  route();
   paint();
 
   const tr = $("augments").querySelectorAll("tr.aug")[row];

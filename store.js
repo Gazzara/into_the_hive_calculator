@@ -266,6 +266,14 @@ var Store = (function () {
     return state.data.variants[state.ui.variant];
   }
 
+  // Both halves of the pane at once, which is what a URL names. Each change goes
+  // through apply(), so a name this app does not know is simply left alone.
+  function go(variantId, sub) {
+    if (state.ui.variant !== variantId) apply({ op: "tab", tab: variantId });
+    if (state.ui.sub !== sub) apply({ op: "sub", sub: sub });
+    return save();
+  }
+
   // A variant that pools another kind's augments feeds them to its search, so a
   // melee weapon counts the weapon augments without them being retyped. Each kind
   // numbers from 1 on its own tab, so a pooled augment is labelled with the prefix
@@ -554,6 +562,7 @@ var Store = (function () {
     SUBS: SUBS,
     view: view,
     apply: apply,
+    go: go,
     save: save,
     exportJSON: exportJSON,
     importJSON: importJSON,
