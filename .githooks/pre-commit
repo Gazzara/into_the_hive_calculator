@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stamps the page so a deploy cannot ship stale assets.
+# `git config core.hooksPath .githooks`
+
+node "$(git rev-parse --show-toplevel)/stamp.js" || exit 1
+git add index.html || exit 1
