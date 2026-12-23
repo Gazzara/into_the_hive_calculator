@@ -17,17 +17,19 @@ function currentVariant() {
 // drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
 function bonusName(parent, bonus, bare, mark) {
   const known = view.ui.targets.find((row) => row.name === bonus.name);
+  // A merged row reads with both names, e.g. "Storm Edge / Chain Lightning".
+  const label = (known && known.label) || bonus.name;
   const span = document.createElement("span");
   span.className = "fx-" + (known ? known.color : "");
   if (mark) span.classList.add("mark-" + mark);
   if (!bonus.level || bare) {
-    span.textContent = bonus.name;
+    span.textContent = label;
     parent.append(span);
     return;
   }
   span.classList.add("chip");
   span.dataset.q = String(Catalog.quality(bonus.level));
-  span.append(document.createTextNode(bonus.name + " "));
+  span.append(document.createTextNode(label + " "));
   const level = document.createElement("i");
   level.textContent = Catalog.roman(bonus.level);
   span.append(level);

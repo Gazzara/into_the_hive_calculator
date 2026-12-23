@@ -17,8 +17,10 @@ var Catalog = (function () {
   // until they reach `peak`. A ladder written as text takes the first number in
   // each line, so "6-stud shockwave" is 6 and "Two turrets down" has none and
   // falls back to its level. A ladder that steps downward counts as its
-  // magnitude, so a target compares the same way whichever way it runs.
+  // magnitude, so a target compares the same way whichever way it runs. `value`
+  // overrides all of that, for an effect that is simply on or off.
   function rungs(row) {
+    if (row.value !== undefined) return [row.value];
     if (!row.values) {
       return row.text.map(function (line, i) {
         var found = String(line).match(/-?[0-9]+(?:\.[0-9]+)?/);
@@ -92,6 +94,9 @@ var Catalog = (function () {
       id: id,
       name: name,
       own: rows,
+      pool: (options && options.pool) || [],
+      // Pooled traits this variant cannot use, so they are left out of the merge.
+      skip: (options && options.skip) || [],
       bonuses: rows,
       order: {},
       caps: {},
@@ -100,6 +105,61 @@ var Catalog = (function () {
       effect: null,
       slot: null,
       presets: []
+    };
+    // A variant may take other kinds of augment, which brings their traits along.
+    // Resolved once every table exists, so a pool can name a later variant.
+    //
+    // A trait both kinds carry is one effect, not two: it stacks interchangeably
+    // and shares one ceiling, so it gets one row. The row keeps this variant's
+    // ladder, since that is how the game reads an augment slotted here. A trait
+    // may also name the traits it is the same effect as, which covers the ones
+    // the two kinds spell differently. A pooled trait the variant cannot use is
+    // left out entirely, so it never appears as a target or a slot.
+    variant.open = function () {
+      var skip = {};
+      (variant.skip || []).forEach(function (name) { skip[name] = true; });
+      var all = variant.own.slice();
+      var aliases = {};
+      // Every name this variant's own rows answer to, so a pooled row can be
+      // recognised as the same effect under another name.
+      var same = {};
+      variant.own.forEach(function (row) {
+        (row.also || []).forEach(function (other) { same[other] = row.name; });
+      });
+      variant.pool.forEach(function (other) {
+        other.bonuses.forEach(function (row) {
+          if (skip[row.name]) return;
+          var under = same[row.name] || row.name;
+          var at = -1;
+          for (var i = 0; i < all.length; i++) {
+            if (all[i].name === under) { at = i; break; }
+          }
+          if (at >= 0) {
+            aliases[row.name] = all[at].name;
+            // A second name for the same effect is shown beside the first, so the
+            // row reads as the one effect it is. The row's own name stays the key.
+            if (row.name !== all[at].name) {
+              all[at].label = all[at].name + " / " + row.name;
+            }
+            return;
+          }
+          all.push({
+            name: row.name,
+            color: row.color,
+            text: row.text.slice(),
+            amounts: row.amounts.slice(),
+            top: row.top,
+            max: row.max,
+            topAmount: row.topAmount,
+            maxAmount: row.maxAmount
+          });
+        });
+      });
+      // One list, in the color order every table reads in.
+      all.sort(byColor);
+      variant.bonuses = all;
+      variant.aliases = aliases;
+      index(variant);
     };
     index(variant);
     variant.presets = (defaults || []).map(function (row) {
@@ -123,21 +183,29 @@ var Catalog = (function () {
     variant.caps = caps;
     variant.tops = tops;
     variant.byName = byName;
+    // The row a name lands on, following any "same effect under another name"
+    // alias, so a weapon augment slotted on melee is read with the melee row.
+    variant.rowOf = function (bonusName) {
+      var alias = variant.aliases && variant.aliases[bonusName];
+      return byName[alias || bonusName] || null;
+    };
     variant.effect = function (bonusName, level) {
-      var bonus = byName[bonusName];
+      var bonus = variant.rowOf(bonusName);
       if (!bonus || !level) return "";
       return bonus.text[Math.min(level, bonus.max) - 1] || "";
     };
     // What one level of a bonus is worth, which is what a target is set in.
     variant.amount = function (bonusName, level) {
-      var bonus = byName[bonusName];
+      var bonus = variant.rowOf(bonusName);
       if (!bonus || !level) return 0;
       return bonus.amounts[Math.min(level, bonus.max) - 1] || 0;
     };
-    // The level a bonus is held at when an augment is stored: the highest that
-    // rolls, or the level that carries this amount.
+    // The level a bonus is held at when an augment is stored: the level given, or
+    // the top of the ladder when none, clamped to what rolls. A name that is an
+    // alias for a merged row keeps its own spelling, since that is what the
+    // augment holds.
     variant.slot = function (bonusName, level) {
-      var bonus = byName[bonusName];
+      var bonus = variant.rowOf(bonusName);
       if (!bonus) return null;
       var n = Math.trunc(Number(level));
       if (!isFinite(n) || n < 1) n = bonus.top;
@@ -147,7 +215,7 @@ var Catalog = (function () {
     // amounts are what a target and the search compare. A ladder that runs
     // downward is matched on magnitude, so a preset can say -50.
     variant.levelAt = function (bonusName, amount) {
-      var bonus = byName[bonusName];
+      var bonus = variant.rowOf(bonusName);
       if (!bonus || !bonus.amounts.length) return 0;
       var best = 1;
       var gap = Infinity;
@@ -335,11 +403,33 @@ var Catalog = (function () {
         ["Extra Charge", 1]
       ], { allowOverflow: 1 }]
     ]),
-    table("melee", "Melee", [])
+    table("melee", "Melee", [
+      { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+      { name: "Swing Speed", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", also: ["Fire Rate"] },
+      { name: "Weak Spot Damage", color: "red", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Bleed", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 10, fmt: "{v} base bleed" },
+      { name: "Searing Edge", color: "orange", values: [4, 6, 8, 10], step: 2, peak: 14, fmt: "{v} base burn" },
+      { name: "Storm Edge", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs off a charged bug, 15 damage each", also: ["Chain Lightning"] },
+      { name: "Braced", color: "green", values: [-5, -10, -15, -20], step: -5, peak: -30, fmt: "{v}% damage taken" },
+      // Rolls I-IV and stops there: nothing above IV exists for this one.
+      { name: "Shield Siphon", color: "green", values: [2, 3, 4, 5], fmt: "{v} shield a second of hits, up to 25% shield" },
+      { name: "Reach", color: "blue", values: [0.25, 0.5, 0.75, 1], step: 0.25, peak: 1.5, fmt: function (v) {
+        return "+" + v + (v === 1 ? " stud" : " studs") + ", +" + v * 20 + "\u00b0 sweep";
+      } },
+      { name: "Long Awakening", color: "blue", values: [1, 1.5, 2, 2.5], step: 0.5, peak: 4, fmt: "+{v} s awakened" },
+      { name: "Special Ability Recharge", color: "blue", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", also: ["Reload Speed"] },
+      // Single-level traits read as plain on/off, so a target is simply wanted or not.
+      { name: "Executioner", color: "purple", text: ["Finishes small bugs under 20% (30% bleeding)"], value: 1 },
+      { name: "Overload", color: "purple", text: ["3 hits or a kill: a 6-stud eruption"], value: 1 },
+      { name: "Second Awakening", color: "purple", text: ["Awakens in the Secondary slot"] },
+      { name: "Twin Edge", color: "purple", text: ["+1 special charge"] }
+    ], [], { pool: [WEAPON], skip: ["Sidearm", "Auto Loader", "Magazine Size", "Explosive Rounds", "Ricochet", "Piercing"] })
   ];
 
   var BY_ID = {};
   VARIANTS.forEach(function (row) { BY_ID[row.id] = row; });
+  // Pools are resolved last, so a table can borrow from one declared after it.
+  VARIANTS.forEach(function (row) { if (row.pool && row.pool.length) row.open(); });
 
   function variant(id) {
     return BY_ID[id] || VARIANTS[0];

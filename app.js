@@ -1,4 +1,39 @@
 // Wires the shell, paints every tab, and starts the app.
+
+// Notes shown under each pane's hints, per variant. Melee weapons take both
+// melee and weapon augments, so one inventory covers both kinds.
+const HINTS = {
+  melee: {
+    inventory: [
+      "Melee weapons take <b>both</b> Melee and Weapon augments, so enter both kinds in this one inventory.",
+      "An effect both kinds share is one entry, e.g. Damage or Bleed. Storm Edge is the melee name for Chain Lightning, Swing Speed for Fire Rate, and Special Ability Recharge for Reload Speed, so each pair counts together."
+    ],
+    calculator: [
+      "Melee weapons take <b>both</b> Melee and Weapon augments, so a set here may mix the two.",
+      "An effect both kinds share is one target that both add to, capped once.",
+      // Named from the catalog, so the note cannot drift from what is skipped.
+      () => "Weapon effects with no effect on any melee weapon are left out: " +
+        (Catalog.variant("melee").skip || []).join(", ") + "."
+    ]
+  }
+};
+
+function paintHints() {
+  const extra = HINTS[view.ui.variant];
+  for (const part of ["inventory", "calculator"]) {
+    const list = $(part + "Hint");
+    for (const item of [...list.querySelectorAll("li.extra")]) item.remove();
+    if (!extra || !extra[part]) continue;
+    for (const text of extra[part]) {
+      const li = document.createElement("li");
+      li.className = "extra";
+      // A hint may be written as a function when it reads from the catalog.
+      li.innerHTML = typeof text === "function" ? text() : text;
+      list.append(li);
+    }
+  }
+}
+
 function paint() {
   $("pick").value = view.ui.pick;
   $("autoCalc").checked = view.ui.autoCalc;
@@ -9,6 +44,7 @@ function paint() {
   $("inventoryTitle").textContent = currentVariant().name + " Augments Inventory";
   showTab(view.ui.variant);
   showSub(view.ui.sub);
+  paintHints();
   paintPresets();
   paintBonusPicker();
   paintStepperLimits();

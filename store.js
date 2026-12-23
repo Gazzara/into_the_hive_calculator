@@ -224,6 +224,7 @@ var Store = (function () {
         targets: variant.bonuses.map(function (bonus) {
           return {
             name: bonus.name,
+            label: bonus.label || bonus.name,
             color: bonus.color,
             max: bonus.max,
             top: bonus.top,

@@ -71,12 +71,12 @@ var Search = (function () {
     return [short, unwanted, overflow, disc];
   }
 
-  // Only a slot naming a bonus this variant knows takes part.
+  // Only a slot naming a bonus this variant knows takes part, aliases included.
   function knownOf(variant, aug) {
     var out = [];
     for (var i = 0; i < aug.bonuses.length; i++) {
       var slot = aug.bonuses[i];
-      if (slot && variant.order[slot.name] !== undefined) {
+      if (slot && variant.rowOf(slot.name)) {
         out.push({ name: slot.name, level: slot.level });
       }
     }
@@ -96,7 +96,9 @@ var Search = (function () {
       for (var e = 0; e < held.length; e++) {
         var slot = held[e];
         if (!slot) continue;
-        var at = order[slot.name];
+        var row = variant.rowOf(slot.name);
+        if (!row) continue;
+        var at = order[row.name];
         if (at === undefined) continue;
         var amount = variant.amount(slot.name, slot.level);
         parts[at].push(slot.level);
@@ -170,8 +172,9 @@ var Search = (function () {
       for (var e = 0; e < aug.bonuses.length; e++) {
         var slot = aug.bonuses[e];
         if (!slot) continue;
-        var at = variant.order[slot.name];
-        if (at !== undefined) held.push([at, variant.amount(slot.name, slot.level)]);
+        var row = variant.rowOf(slot.name);
+        if (!row) continue;
+        held.push([variant.order[row.name], variant.amount(slot.name, slot.level)]);
       }
       held.sort(function (a, b) { return a[0] - b[0]; });
       if (aug.excluded) {

@@ -1,15 +1,18 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// A select of every bonus; the empty first option is the blank slot.
+// A select of every bonus; the empty first option is the blank slot. Melee pools
+// the weapon's traits too, but a shared trait is one row here as it is there.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";
   sel.append(document.createElement("option"));
   for (const bonus of view.ui.targets) {
     const opt = document.createElement("option");
+    // The value stays the row's own name; only what it reads is the label, so a
+    // second name for the same effect shows beside the first.
     opt.value = bonus.name;
-    opt.textContent = bonus.name;
+    opt.textContent = bonus.label || bonus.name;
     opt.className = "fx-" + bonus.color;
     sel.append(opt);
   }

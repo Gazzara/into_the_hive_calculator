@@ -135,12 +135,15 @@ var Migrate = (function () {
   }
 
   // A file from before amounts holds targets as levels, one ladder per variant.
+  // A name is stored under the row it lands on, so an old spelling of a merged
+  // effect still finds its target.
   function levelTargets(variant, map) {
     var out = {};
     if (!map || typeof map !== "object") return out;
     for (var name in map) {
-      if (variant.byName[name] === undefined) continue;
-      out[name] = toAmount(variant, String(map[name]), name);
+      var row = variant.rowOf(name);
+      if (!row || out[row.name] !== undefined) continue;
+      out[row.name] = toAmount(variant, String(map[name]), row.name);
     }
     return out;
   }
