@@ -106,8 +106,7 @@ var Search = (function () {
       }
     }
     // A bonus lands on one row only: signed if it misses or overfills, unsigned if
-    // it answers its target. Totals are amounts; the level is only how they read,
-    // so the results table keeps its roman numerals.
+    // it answers. Totals are amounts; the level is only how they read.
     var plus = [];
     var minus = [];
     var wanted = [];

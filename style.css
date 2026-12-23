@@ -246,16 +246,14 @@ input[type="number"] { width: 4.5rem; }
   transform: rotate(45deg);
   opacity: 0.7;
 }
-/* The list, drawn over the table so a row's height never changes. It is fixed, so
-   it is placed against the window and cannot be clipped by the panel it sits in;
-   the open code sets its position and height. */
+/* The list, drawn over the table so a row's height never changes. Fixed, so it is
+   placed against the window and cannot be clipped by the panel it sits in. */
 .menu .options {
   position: fixed;
   z-index: 40;
   min-width: 0;
   /* Height is set per open to the room the window has, so a short list is never
-     cut short and a long one only scrolls once it truly reaches the edge. The
-     gutter is not reserved: a list that fits should show no scrollbar track. */
+     cut short and a long one only scrolls at the edge. */
   overflow-y: auto;
   scrollbar-gutter: auto;
   padding: 3px 0;
@@ -319,9 +317,8 @@ td.count.none { color: transparent; font-variant-numeric: normal; }
 td.count.none::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
 /* Headings centred over the controls they name. */
 #bonusTable th { text-align: center; }
-/* A rule between the bonus name and the controls it targets, so the eye reads
-   the label column and the input column as two groups. It is a column edge, not
-   a row edge, so it runs the full height and sits a shade brighter. */
+/* A column edge between the bonus name and its controls, a shade brighter than a
+   row rule. */
 #bonusTable th:nth-child(2), #bonusTable td:nth-child(2) {
   border-left: 1px solid #3b4356;
   padding-left: var(--gap-lg);
@@ -376,17 +373,14 @@ td.count.none::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: 
 }
 /* Overlap the shared border only while both halves show. */
 .joined:not(.wide) .menu + .menu { margin-left: -1px; }
-/* A single-level bonus has no comparator, so its value box spans the whole pair
-   width. That keeps every row on the page exactly the same width, which is what
-   the eye reads as aligned; the saving comes from the boxes themselves being
-   measured to their content. */
+/* A single-level bonus has no comparator, so its box spans the whole pair. Every
+   row then keeps the same width, which is what reads as aligned. */
 .joined.solo .menu .target {
   width: calc(var(--op-w) + var(--target-w) - 1px);
   border-radius: 4px 0 0 4px;
 }
-/* The comparator's slot is folded into the value on No and Any, so this state
-   measures exactly what a numeric row does and the column never moves. The width
-   is the pair minus their shared overlap. */
+/* On No and Any the comparator is folded into the value, so this state measures
+   exactly what a numeric row does and the column never moves. */
 .joined.wide .menu:first-child { display: none; }
 .joined.wide .menu .target {
   width: calc(var(--op-w) + var(--target-w) - 1px);
@@ -397,10 +391,9 @@ td.count.none::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: 
 }
 .joined.wide .menu .target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
 .joined.wide .menu .target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
-/* One hover glow for every control, so the whole UI answers the pointer the same
-   way. Each rule below only picks the hue; the shape of the glow is shared. A
-   coloured control glows in its own meaning, a neutral one in the accent, and
-   nothing glows while disabled. */
+/* One hover glow for every control. Each rule below only picks the hue: a coloured
+   control glows in its own meaning, a neutral one in the accent, none while
+   disabled. */
 button:hover:not(:disabled),
 select:hover:not(:disabled),
 input:hover:not(:disabled):not([type="checkbox"]) {

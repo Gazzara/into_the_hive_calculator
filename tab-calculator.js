@@ -168,9 +168,8 @@ function paintSteppers() {
   for (const id in marks) $(id).append(icon(marks[id]));
 }
 
-// The ends of each stepper's range. Pick is the augments a weapon holds, and an
-// allowance cannot exceed the bonus entries a weapon can carry, so both are
-// capped by the game rather than by the UI.
+// The ends of each stepper's range, capped by the game rather than the UI: a
+// weapon holds PICK augments of SLOTS entries each.
 const STEP_LIMITS = {
   pick: [1, Catalog.PICK],
   allowInclude: [0, Catalog.ENTRIES],
@@ -188,13 +187,9 @@ function paintStepperLimits() {
   }
 }
 
-// The amounts a target can take, in one order: No, Any, then every rung of the
-// ladder. Each rung is labelled with the effect exactly as the game writes it, so
-// the sign and the full wording are always visible.
-//
-// `group` marks where one bonus entry ends and the next begins. A rung costs
-// ceil(amount / topAmount) entries at the highest rolling level, which is the
-// same count the Bonus Entries column reports, so the list is split the same way.
+// The amounts a target can take: No, Any, then every rung of the ladder, each
+// labelled exactly as the game writes it. `group` marks where one bonus entry
+// ends and the next begins, using the same count the Bonus Entries column shows.
 function targetChoices(bonus) {
   const out = [{ value: "no", label: "No", group: 0 }, { value: "any", label: "Any", group: 1 }];
   const top = bonus.topAmount || 1;
@@ -282,20 +277,15 @@ function targetMenu(choices, value, label, onPick, extra) {
     return item;
   });
 
-  // Fit the list to the window: as tall as its entries need, capped only by the
-  // room actually left on screen. It opens downward when it fits there, and
-  // upward when that gives it more room, so a scrollbar appears only when the
-  // list is longer than the whole visible edge.
-  // Place the list against the window, not against the box: the panel it lives in
-  // clips its own overflow, so an absolutely placed list would be cut off there.
-  // It takes the height its entries need, capped only by the room actually left
-  // on screen, and opens upward when that side has more of it.
+  // Place the list against the window, not the box: the panel it lives in clips
+  // its own overflow. It takes the height its entries need, capped by the room
+  // left on screen, and opens upward when that side has more of it.
   const place = () => {
     list.style.maxHeight = "";
     const box = button.getBoundingClientRect();
     const width = Math.max(box.width, list.scrollWidth);
     // The border sits outside the content box, so it is added back or the last
-    // entry lands a couple of pixels past the cap and summons a scrollbar.
+    // entry lands past the cap and summons a scrollbar.
     const chrome = list.offsetHeight - list.clientHeight;
     const wanted = list.scrollHeight + chrome;
     const below = window.innerHeight - box.bottom - 8;
@@ -323,10 +313,14 @@ function targetMenu(choices, value, label, onPick, extra) {
   const close = () => closeMenu(wrap);
 
   const pick = (i) => {
-    index = Math.min(items.length - 1, Math.max(0, i));
+    // No match leaves the box as it was rather than silently showing the first
+    // entry, which would read as No over a real amount.
+    if (i < 0 || i >= items.length) return false;
+    index = i;
     for (const item of items) item.classList.toggle("on", item === items[index]);
     button.textContent = choices[index].label;
     button.dataset.value = choices[index].value;
+    return true;
   };
 
   // The list follows the pointer, then returns focus to the button, so tabbing
@@ -386,9 +380,8 @@ function bonusPicker(bonus, levelCell, countCell) {
     if (level) levelCell.dataset.q = String(Catalog.quality(level));
     else delete levelCell.dataset.q;
     countCell.textContent = Catalog.bonusCount(bonus.target, bonus.topAmount, bonus.maxAmount);
-    // A lone zero is the same "nothing" the empty Bonus Level shows, so it is
-    // drawn as the same dash rather than a number. A range that merely starts at
-    // zero is a real span and keeps its text.
+    // A lone zero means nothing can fill the target, so it draws the same dash an
+    // empty Bonus Level does. A range starting at zero is a real span and keeps it.
     countCell.classList.toggle("none", countCell.textContent === "0");
   };
 
@@ -446,21 +439,17 @@ function bonusPicker(bonus, levelCell, countCell) {
     box.classList.toggle("neg", bonus.target === "no");
     box.classList.toggle("idle", bonus.target === "any");
     if (!single) {
-      // At the cap, At Least and Exactly mean the same, so At Least is hidden
-      // from the list rather than shown greyed out, and Exactly stands in for it.
-      // The stored comparator is untouched, so stepping down restores it.
+      // At the cap At Least and Exactly mean the same, so At Least is hidden and
+      // Exactly stands in. The stored comparator is untouched.
       const capped = numeric && amount >= bonus.maxAmount;
       const chosen = op === null ? ">=" : capped && op === ">=" ? "=" : op;
       opSel.pick(Catalog.OPS.findIndex((row) => row.id === chosen));
-      // At the cap, At Least can never be met, so it is offered but inert.
       opSel.hide(">=", capped);
-      opSel.classList.toggle("muted", !numeric);
-      // A row with no amount has nothing to compare, so the box cannot be opened.
+      // With no amount to compare, the box cannot be opened.
       opSel.querySelector(".target").disabled = !numeric;
     }
-    // A single-level bonus has no comparator to fold in, so its value box keeps
-    // the plain target width in every state. Otherwise the box widens for No and
-    // Any, where there is no comparator to show either.
+    // A single-level bonus has no comparator, so its box keeps the plain width in
+    // every state. Otherwise the box widens for No and Any, where none shows.
     group.classList.toggle("solo", single);
     group.classList.toggle("wide", !single && !numeric);
     // The arrows stop at the ends of the same list the dropdown shows.
@@ -536,10 +525,9 @@ function paintBonusPicker() {
     tr.append(name, cell, level, count);
     body.append(tr);
   }
-  // Size the boxes to this page's own content, so every row matches within a page
-  // while a page with shorter effects is not padded out to the longest one
-  // anywhere. The probe lives on the body, not in the table: an inline span inside
-  // a table row measures nothing.
+  // Size the boxes to this page's own content, so rows match within a page without
+  // padding out to the longest anywhere. The probe lives on the body: an inline
+  // span inside a table row measures nothing.
   const widest = (texts, size) => {
     const probe = document.createElement("span");
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";

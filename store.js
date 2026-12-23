@@ -21,9 +21,8 @@ var Store = (function () {
     return cleanInt(value, 0, 0, ENTRIES);
   }
 
-  // A target this bonus can actually take. The picker offers a fixed list, so
-  // this only checks the shape and clamps to the ceiling. Zero is never an
-  // amount, so it reads as the bonus being ruled out.
+  // A target this bonus can actually take: No, Any, or a rung of its ladder. Zero
+  // is never an amount, so it reads as the bonus being ruled out.
   function cleanTarget(value, bonus) {
     var text = typeof value === "string" ? value.trim() : "";
     if (text === "no" || text === "any") return text;
@@ -31,7 +30,8 @@ var Store = (function () {
     if (op === null) return "any";
     var amount = Number(Catalog.targetAmount(text));
     if (!isFinite(amount) || amount <= 0) return op === ">=" ? "any" : "no";
-    return op + Math.min(amount, bonus.maxAmount);
+    var rung = Catalog.nearestAmount(bonus, Math.min(amount, bonus.maxAmount));
+    return op + rung;
   }
 
   function cleanAugments(variant, rows) {

@@ -13,12 +13,10 @@ var Catalog = (function () {
   // then red from six up.
   var QUALITY = 6;
 
-  // The number at each level. Levels climb by `step` from the last listed value
-  // until they reach `peak`. A ladder written as text takes the first number in
-  // each line, so "6-stud shockwave" is 6 and "Two turrets down" has none and
-  // falls back to its level. A ladder that steps downward counts as its
-  // magnitude, so a target compares the same way whichever way it runs. `value`
-  // overrides all of that, for an effect that is simply on or off.
+  // The number at each level. Levels climb by `step` from the last listed value to
+  // `peak`. A text ladder takes the first number in each line. A ladder that runs
+  // downward counts as its magnitude. `value` overrides all of that, for an
+  // effect that is simply on or off.
   function rungs(row) {
     if (row.value !== undefined) return [row.value];
     if (!row.values) {
@@ -64,15 +62,13 @@ var Catalog = (function () {
   }
 
   // What a color means, so a trait can be placed without guessing. The game does
-  // not name these; they exist to make a table scannable. Every list of bonuses
-  // reads in this order.
+  // not name these; they only make a table scannable. Every list reads in this order.
   //
-  //   red    a direct offensive boost: hits harder, swings or fires faster,
-  //          reaches further
-  //   orange an offensive effect laid on top of a hit: burn, bleed, shock
+  //   red    hits harder, swings or fires faster, reaches further
+  //   orange an offensive effect on top of a hit: burn, bleed, shock
   //   green  sustain: reload, capacity, duration, cooldown, health, shields
-  //   blue   a special ability's own numbers, e.g. ultimate or awakening charge
-  //   purple a perk, held as a single entry: it is on or it is not
+  //   blue   a special ability's own numbers
+  //   purple a perk, held as one entry: it is on or it is not
   var COLORS = ["red", "orange", "green", "blue", "purple"];
 
   function byColor(a, b) {
@@ -106,15 +102,9 @@ var Catalog = (function () {
       slot: null,
       presets: []
     };
-    // A variant may take other kinds of augment, which brings their traits along.
-    // Resolved once every table exists, so a pool can name a later variant.
-    //
-    // A trait both kinds carry is one effect, not two: it stacks interchangeably
-    // and shares one ceiling, so it gets one row. The row keeps this variant's
-    // ladder, since that is how the game reads an augment slotted here. A trait
-    // may also name the traits it is the same effect as, which covers the ones
-    // the two kinds spell differently. A pooled trait the variant cannot use is
-    // left out entirely, so it never appears as a target or a slot.
+    // A variant may take another kind's augments, which brings their traits along.
+    // A trait both kinds carry is one effect, so it gets one row, keeping this
+    // variant's ladder. `also` covers the ones the two kinds spell differently.
     variant.open = function () {
       var skip = {};
       (variant.skip || []).forEach(function (name) { skip[name] = true; });
@@ -200,10 +190,8 @@ var Catalog = (function () {
       if (!bonus || !level) return 0;
       return bonus.amounts[Math.min(level, bonus.max) - 1] || 0;
     };
-    // The level a bonus is held at when an augment is stored: the level given, or
-    // the top of the ladder when none, clamped to what rolls. A name that is an
-    // alias for a merged row keeps its own spelling, since that is what the
-    // augment holds.
+    // The level a bonus is stored at: the level given, or the top of the ladder
+    // when none, clamped to what rolls. An alias keeps its own spelling.
     variant.slot = function (bonusName, level) {
       var bonus = variant.rowOf(bonusName);
       if (!bonus) return null;
@@ -271,7 +259,7 @@ var Catalog = (function () {
       "20% chance, 4-stud blast",
       "25% chance, 4.5-stud blast"
     ] },
-    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
+    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs, 15 base electric" },
     { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
     { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
     { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
@@ -409,7 +397,7 @@ var Catalog = (function () {
       { name: "Weak Spot Damage", color: "red", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
       { name: "Bleed", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 10, fmt: "{v} base bleed" },
       { name: "Searing Edge", color: "orange", values: [4, 6, 8, 10], step: 2, peak: 14, fmt: "{v} base burn" },
-      { name: "Storm Edge", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs off a charged bug, 15 damage each", also: ["Chain Lightning"] },
+      { name: "Storm Edge", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs, 15 base electric", also: ["Chain Lightning"] },
       { name: "Braced", color: "green", values: [-5, -10, -15, -20], step: -5, peak: -30, fmt: "{v}% damage taken" },
       // Rolls I-IV and stops there: nothing above IV exists for this one.
       { name: "Shield Siphon", color: "green", values: [2, 3, 4, 5], fmt: "{v} shield a second of hits, up to 25% shield" },
@@ -453,9 +441,9 @@ var Catalog = (function () {
     return Math.min(QUALITY, n);
   }
 
-  // A target is the amount a set's bonuses should reach, not a level: a level
-  // means a different amount on each ladder. Amounts are magnitudes, so a
-  // penalty that runs downward compares like any other.
+  // A target is the amount a set should reach, not a level: a level means a
+  // different amount on each ladder. Amounts are magnitudes, so a downward
+  // ladder compares like any other.
   function targetAmount(target) {
     if (target === "no" || target === "any") return target;
     return String(Number(String(target).replace(/[^0-9.]/g, "")));
@@ -473,6 +461,18 @@ var Catalog = (function () {
     });
     out.sort(function (a, b) { return a - b; });
     return out.map(String);
+  }
+
+  // The rung closest to an amount. A target must name one the ladder has, so an
+  // amount that sits between rungs is pulled onto the nearest.
+  function nearestAmount(bonus, amount) {
+    var best = bonus.amounts[0];
+    var gap = Infinity;
+    bonus.amounts.forEach(function (rung) {
+      var diff = Math.abs(rung - amount);
+      if (diff < gap) { gap = diff; best = rung; }
+    });
+    return best;
   }
 
   // Fewest and most entries that can fill a target, as [low, high]. One augment
@@ -528,6 +528,7 @@ var Catalog = (function () {
     targetAmounts: targetAmounts,
     targetAmount: targetAmount,
     targetOp: targetOp,
+    nearestAmount: nearestAmount,
     makeTarget: makeTarget
   };
 })();

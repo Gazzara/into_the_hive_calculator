@@ -25,10 +25,9 @@ var Migrate = (function () {
     return Math.min(held * top, ceiling);
   }
 
-  // A level target to an amount target, for files saved before amounts. A level
-  // of zero was never a real level, so it means the bonus was ruled out. The
-  // ladder belongs to the variant the target came from, so it must be passed in:
-  // a Utility level means nothing on the Weapon ladder.
+  // A level target to an amount target, for files saved before amounts. Level zero
+  // was never real, so it means the bonus was ruled out. The ladder belongs to the
+  // variant the target came from, so it must be passed in.
   function toAmount(variant, text, name) {
     if (text === "no" || text === "any") return text;
     var op = text.indexOf("<=") === 0 ? "<="
@@ -105,9 +104,9 @@ var Migrate = (function () {
     });
   }
 
-  // Whether a file still counts copies. The version usually says, but the level
-  // model once shipped as version 1, so the data decides: a slot holding a level,
-  // or a target past the old copy limit, means levels.
+  // Whether a file still counts copies. The level model once shipped as version 1,
+  // so the data decides: a slot holding a level, or a target past the old copy
+  // limit, means levels.
   function countsCopies(raw) {
     if (Number(raw.version) >= 2) return false;
     var augments = raw.data && Array.isArray(raw.data.augments) ? raw.data.augments : [];
@@ -134,9 +133,8 @@ var Migrate = (function () {
     return true;
   }
 
-  // A file from before amounts holds targets as levels, one ladder per variant.
-  // A name is stored under the row it lands on, so an old spelling of a merged
-  // effect still finds its target.
+  // A file from before amounts holds targets as levels. A name is stored under the
+  // row it lands on, so an old spelling of a merged effect still finds its target.
   function levelTargets(variant, map) {
     var out = {};
     if (!map || typeof map !== "object") return out;
