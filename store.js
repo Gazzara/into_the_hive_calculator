@@ -9,6 +9,9 @@ var Store = (function () {
   var ENTRIES = Catalog.ENTRIES;
   var PAGE = 50;   // result rows per page
   var SUBS = ["inventory", "stats", "calculator"];
+  // How a pooled kind's augments are labelled here, so a weapon augment counted on
+  // the melee tab reads as W3 rather than as one of the melee's own rows.
+  var PREFIXES = { weapon: "W" };
   var state = null;
   var cache = { results: null, stale: false, page: 0 };
 
@@ -24,11 +27,11 @@ var Store = (function () {
 
   // A target this bonus can actually take: No, Any, or a rung of its ladder. Zero
   // is never an amount, so it reads as the bonus being ruled out. A missing target
-  // reads as No, which is where a fresh calculator starts.
+  // reads as Any, which is where a fresh calculator starts.
   function cleanTarget(value, bonus) {
     var text = typeof value === "string" ? value.trim() : "";
     if (text === "no" || text === "any") return text;
-    if (!text) return "no";
+    if (!text) return "any";
     var op = Catalog.targetOp(text);
     if (op === null) return "any";
     var amount = Number(Catalog.targetAmount(text));
@@ -263,6 +266,28 @@ var Store = (function () {
     return state.data.variants[state.ui.variant];
   }
 
+  // A variant that pools another kind's augments feeds them to its search, so a
+  // melee weapon counts the weapon augments without them being retyped. Each kind
+  // numbers from 1 on its own tab, so a pooled augment is labelled with the prefix
+  // of the kind it came from and can never be confused with one of this tab's.
+  function searchFeed(variantId) {
+    var variant = Catalog.variant(variantId);
+    var augments = [];
+    var labels = [];
+    (variant.pool || []).forEach(function (other) {
+      if (other.id === variant.id) return;
+      state.data.variants[other.id].data.augments.forEach(function (aug, i) {
+        augments.push(aug);
+        labels.push(PREFIXES[other.id] + (i + 1));
+      });
+    });
+    state.data.variants[variant.id].data.augments.forEach(function (aug, i) {
+      augments.push(aug);
+      labels.push(String(i + 1));
+    });
+    return { augments: augments, labels: labels };
+  }
+
   function view() {
     var held = current();
     var ui = held.ui;
@@ -315,6 +340,7 @@ var Store = (function () {
   function refresh(calc) {
     var held = current();
     if (calc || held.ui.autoCalc || cache.results === null) {
+      var feed = searchFeed(state.ui.variant);
       cache.results = Search.search({
         variant: Catalog.variant(state.ui.variant),
         pick: held.ui.pick,
@@ -323,7 +349,8 @@ var Store = (function () {
         allowOverflow: held.ui.allowOverflow,
         ignoreExcludes: held.ui.ignoreExcludes,
         targets: held.ui.targets,
-        augments: held.data.augments
+        augments: feed.augments,
+        labels: feed.labels
       });
       cache.stale = false;
       cache.page = 0;
@@ -338,7 +365,7 @@ var Store = (function () {
     ui.allowInclude = fallback.allowInclude;
     ui.allowExclude = fallback.allowExclude;
     ui.allowOverflow = fallback.allowOverflow;
-    variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "no"; });
+    variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
   }
 
   // Allowance kinds the UI can move, keyed by the name the op carries.

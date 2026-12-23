@@ -1,11 +1,11 @@
 // Wires the shell, paints every tab, and starts the app.
 
 // Notes shown under each pane's hints, per variant. Melee weapons take both
-// melee and weapon augments, so one inventory covers both kinds.
+// melee and weapon augments, so its inventory shows the weapon's too.
 const HINTS = {
   melee: {
     inventory: [
-      "Melee weapons take <b>both</b> Melee and Weapon augments, so enter both kinds in this one inventory.",
+      "Melee weapons take <b>both</b> Melee and Weapon augments. Only this tab's own augments are listed here; the weapon ones are added on the Weapon tab and are still counted by the calculator.",
       "An effect both kinds share is one entry, e.g. Damage or Bleed. Storm Edge is the melee name for Chain Lightning, Swing Speed for Fire Rate, and Special Ability Recharge for Reload Speed, so each pair counts together."
     ],
     calculator: [

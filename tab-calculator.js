@@ -108,7 +108,7 @@ function paintResults() {
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       const id = document.createElement("b");
-      id.textContent = piece.excluded ? "(" + piece.n + ")" : String(piece.n);
+      id.textContent = piece.excluded ? "(" + piece.label + ")" : piece.label;
       line.append(id, document.createTextNode("  "));
       items(line, piece.bonuses, false, marks);
       pieces.append(line);

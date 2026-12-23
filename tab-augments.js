@@ -3,6 +3,7 @@ let dragFrom = null;
 
 // A select of every bonus; the empty first option is the blank slot. Melee pools
 // the weapon's traits too, but a shared trait is one row here as it is there.
+// `value` may be another kind's spelling of a row, e.g. Fire Rate for Swing Speed.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";
@@ -16,9 +17,18 @@ function bonusSelect(value) {
     opt.className = "fx-" + bonus.color;
     sel.append(opt);
   }
-  sel.value = value;
+  sel.value = aliasRow(value);
   paintSelectColor(sel);
   return sel;
+}
+
+// The row a stored name lands on. A weapon augment counted on melee keeps its own
+// spelling, so Fire Rate is read as the Swing Speed row it counts towards.
+function aliasRow(name) {
+  if (!name) return "";
+  const variant = currentVariant();
+  const alias = variant.aliases && variant.aliases[name];
+  return alias || name;
 }
 
 function paintSelectColor(sel) {
@@ -85,7 +95,9 @@ function slotPicker(aug, i, slot, held) {
 function paintAugments() {
   const body = $("augments");
   body.innerHTML = "";
-  // Every row is drawn at once: rows are dragged to reorder them.
+  // Only this variant's own augments are listed, numbered from 1 like every other
+  // tab. A pooled kind's augments feed the calculator from their own tab, and are
+  // labelled with a prefix there so the two can never be confused.
   view.data.augments.forEach((aug, i) => {
     // A gap above each row, revealing an insert button on hover.
     body.append(insertRow(i));
