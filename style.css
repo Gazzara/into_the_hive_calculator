@@ -729,6 +729,9 @@ button.clear svg { display: block; width: 14px; height: 14px; }
 button.clear:hover { color: var(--text); background: transparent; box-shadow: none; }
 .aug tr.off button.clear { opacity: 0.4; }
 .aug td.grip { width: var(--grip-w); cursor: grab; color: var(--muted); user-select: none; white-space: nowrap; }
+/* A filtered list has no fixed place to drop a row, so the grip stops offering one. */
+.aug td.grip[draggable="false"] { cursor: default; }
+.aug td.grip[draggable="false"] svg { opacity: 0.3; }
 .aug td.grip svg { display: block; width: 14px; height: 14px; }
 .aug td.grip span { display: inline-flex; align-items: center; gap: var(--gap-xs); }
 /* The exclude column is a checkbox only, so it centres under its heading. */
@@ -736,6 +739,10 @@ button.clear:hover { color: var(--text); background: transparent; box-shadow: no
 .aug td.exclude, .aug th.exclude { text-align: center; width: 4.5rem; }
 .aug tr.over td { box-shadow: inset 0 2px 0 var(--accent); }
 .aug tr.off input:not([type="checkbox"]), .aug tr.off select { opacity: 0.4; }
+/* What the inventory filter is doing, said beside its box. */
+.filter-note { color: var(--muted); font-size: 12px; }
+/* Wide enough for a bonus name, so the box reads as a search rather than a field. */
+#augFilter { width: 14rem; }
 /* A strip between two augment rows, with no height of its own so the table keeps
    its rhythm. A wide invisible band senses the pointer; only the circle is
    clickable, so a stray seam click cannot add a row. */
