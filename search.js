@@ -85,7 +85,7 @@ var Search = (function () {
 
   // Everything needed to draw one result row. Bonuses add by amount, not by
   // level, so a set mixing ladders still totals correctly.
-  function describe(variant, combo, slots, data, labels) {
+  function describe(variant, combo, slots, data, labels, origins) {
     var bonuses = variant.bonuses;
     var order = variant.order;
     var counts = new Array(bonuses.length).fill(0);
@@ -146,12 +146,16 @@ var Search = (function () {
     }
     var pieces = [];
     for (var c = 0; c < combo.length; c++) {
+      var held = data[combo[c]];
+      var from = origins ? origins[combo[c]] : { variant: null, row: combo[c] };
       pieces.push({
         n: combo[c] + 1,
         // A pooled augment keeps the label of the inventory it came from, e.g. W3.
         label: labels ? labels[combo[c]] : String(combo[c] + 1),
-        excluded: !!data[combo[c]].excluded,
-        bonuses: knownOf(variant, data[combo[c]])
+        excluded: !!held.excluded,
+        note: held.note || "",
+        origin: from,
+        bonuses: knownOf(variant, held)
       });
     }
     return {
@@ -406,7 +410,7 @@ var Search = (function () {
         met: true,
         short: false,
         total: total,
-        rows: met.rows.map(function (row) { return describe(variant, row[1][7], slots, data, opts.labels); })
+        rows: met.rows.map(function (row) { return describe(variant, row[1][7], slots, data, opts.labels, opts.origins); })
       };
     }
 

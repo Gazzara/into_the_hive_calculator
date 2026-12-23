@@ -61,12 +61,45 @@ function stamp() {
     "_" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
 }
 
+// The pane a URL names, as "#variant/sub". Anything unrecognised is left alone, so
+// a typo lands on whatever the app already had rather than a broken view.
+function readRoute() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  const variant = parts[0];
+  const sub = parts[1];
+  return {
+    variant: TABS.includes(variant) ? variant : null,
+    sub: SUBS.includes(sub) ? sub : null
+  };
+}
+
+// Put the current pane in the address bar without leaving a history entry for a
+// state the reader never chose.
+function route(replace) {
+  const hash = "#" + view.ui.variant + "/" + view.ui.sub;
+  if (location.hash === hash) return;
+  if (replace) history.replaceState({}, "", hash);
+  else history.pushState({}, "", hash);
+}
+
+// A URL can arrive by typing, by a shared link, or by the back and forward buttons.
+function applyRoute() {
+  const target = readRoute();
+  if (target.variant || target.sub) {
+    Store.go(target.variant || view.ui.variant, target.sub || view.ui.sub);
+    view = Store.view();
+  }
+  route(true);
+  paint();
+}
+
 function wireShell() {
   for (const tab of TABS) {
     const label = tab[0].toUpperCase() + tab.slice(1);
     $("tabBtn" + label).addEventListener("click", () => {
       showTab(tab);
       act({ op: "tab", tab }, "all");
+      route();
     });
   }
 
@@ -75,6 +108,7 @@ function wireShell() {
     $("subBtn" + label).addEventListener("click", () => {
       showSub(sub);
       act({ op: "sub", sub }, "none");
+      route();
     });
   }
 
@@ -85,8 +119,11 @@ function wireShell() {
       const sub = link.dataset.sub;
       showSub(sub);
       act({ op: "sub", sub }, "none");
+      route();
     });
   }
+
+  window.addEventListener("popstate", applyRoute);
 
   document.addEventListener("click", (event) => {
     const th = event.target.closest("th");
@@ -168,6 +205,7 @@ function wireConfigDialog() {
       }
       view = Store.view();
       paint();
+      route(true);
       $("status").textContent = "Saved";
       notify("Imported " + held.name);
       $(id + "Dialog").close();
@@ -252,7 +290,14 @@ wireAugments();
 
 try {
   view = Store.view();
+  // The URL is the pane of record on load, so a shared link lands where it points.
+  const start = readRoute();
+  if (start.variant || start.sub) {
+    Store.go(start.variant || view.ui.variant, start.sub || view.ui.sub);
+    view = Store.view();
+  }
   paint();
+  route(true);
   const saved = Store.save();
   if (!saved) notify("Could not save", true);
   $("status").textContent = saved ? "Saved" : "Save failed";

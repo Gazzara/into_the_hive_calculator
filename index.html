@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Into the Hive augment inventory and set calculator.">
 <title>Into the Hive</title>
-<link rel="stylesheet" href="style.css?v=86b20ebb3e">
+<link rel="stylesheet" href="style.css?v=50cf597184">
 </head>
 <body>
 <div class="top">
@@ -39,6 +39,15 @@
       <li>Anything ticked as excluded gets skipped by the <a href="#" class="jump" data-sub="calculator">Calculator</a>. e.g. you can tick an augment after it is already in a weapon.</li>
       <li>Notes are yours, you may type anything in it. e.g. you can enter the weapon name the augment is in.</li>
     </ul>
+    <div class="controls">
+      <label class="inline">Filter
+        <span class="field">
+          <input id="augFilter" type="text" aria-label="Filter augments" placeholder="Index / Bonus / Note">
+          <button type="button" id="clearAugFilter" class="clear" aria-label="Clear filter"></button>
+        </span>
+      </label>
+      <span id="augFilterNote" class="filter-note"></span>
+    </div>
     <table class="aug">
       <thead><tr><th></th><th class="exclude">Exclude</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Bonus Entry</th><th>Note</th><th></th></tr></thead>
       <tbody id="augments"></tbody>
@@ -196,13 +205,13 @@
   <input id="buildFile" type="file" accept="application/json,.json" hidden>
 </dialog>
 </main>
-<script src="catalog.js?v=86b20ebb3e"></script>
-<script src="migrate.js?v=86b20ebb3e"></script>
-<script src="search.js?v=86b20ebb3e"></script>
-<script src="store.js?v=86b20ebb3e"></script>
-<script src="ui.js?v=86b20ebb3e"></script>
-<script src="tab-calculator.js?v=86b20ebb3e"></script>
-<script src="tab-augments.js?v=86b20ebb3e"></script>
-<script src="app.js?v=86b20ebb3e"></script>
+<script src="catalog.js?v=50cf597184"></script>
+<script src="migrate.js?v=50cf597184"></script>
+<script src="search.js?v=50cf597184"></script>
+<script src="store.js?v=50cf597184"></script>
+<script src="ui.js?v=50cf597184"></script>
+<script src="tab-calculator.js?v=50cf597184"></script>
+<script src="tab-augments.js?v=50cf597184"></script>
+<script src="app.js?v=50cf597184"></script>
 </body>
 </html>

@@ -175,6 +175,32 @@ function notify(text, isError) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
 
+// A note held over something. It lives on the body rather than beside its anchor,
+// so a block that scrolls its own table cannot clip it.
+const hoverTip = document.createElement("div");
+hoverTip.id = "hoverTip";
+hoverTip.hidden = true;
+document.body.append(hoverTip);
+
+function showTip(text, anchor) {
+  if (!text) return;
+  hoverTip.textContent = text;
+  hoverTip.hidden = false;
+  const box = anchor.getBoundingClientRect();
+  const own = hoverTip.getBoundingClientRect();
+  const below = window.innerHeight - box.bottom > own.height + 8;
+  const top = below ? box.bottom + 6 : box.top - own.height - 6;
+  hoverTip.style.left = Math.max(4, Math.min(box.left, window.innerWidth - own.width - 4)) + "px";
+  hoverTip.style.top = Math.max(4, top) + "px";
+}
+
+function hideTip() {
+  hoverTip.hidden = true;
+}
+
+// The tip is fixed to the window, so it would be left behind by a scroll.
+window.addEventListener("scroll", hideTip, { passive: true });
+
 // The top row picks the variant; the panes follow it, so a tab only marks itself.
 function showTab(name) {
   if (!TABS.includes(name)) name = TABS[0];

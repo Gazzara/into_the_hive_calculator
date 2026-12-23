@@ -109,6 +109,27 @@ function paintResults() {
       const line = document.createElement("div");
       const id = document.createElement("b");
       id.textContent = piece.excluded ? "(" + piece.label + ")" : piece.label;
+      id.className = "augref" + (piece.note ? " noted" : "");
+      if (piece.note) {
+        id.addEventListener("mouseenter", () => showTip(piece.note, id));
+        id.addEventListener("mouseleave", hideTip);
+        id.addEventListener("focus", () => showTip(piece.note, id));
+        id.addEventListener("blur", hideTip);
+      }
+      if (piece.origin && piece.origin.variant) {
+        id.setAttribute("role", "button");
+        id.tabIndex = 0;
+        // Spoken, not shown: a native tooltip would double up with the note tip.
+        id.setAttribute("aria-label", "Augment " + piece.label + ", go to its inventory row");
+        const go = () => jumpToAugment(piece.origin.variant, piece.origin.row);
+        id.addEventListener("click", go);
+        id.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            go();
+          }
+        });
+      }
       line.append(id, document.createTextNode("  "));
       items(line, piece.bonuses, false, marks);
       pieces.append(line);

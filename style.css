@@ -729,6 +729,9 @@ button.clear svg { display: block; width: 14px; height: 14px; }
 button.clear:hover { color: var(--text); background: transparent; box-shadow: none; }
 .aug tr.off button.clear { opacity: 0.4; }
 .aug td.grip { width: var(--grip-w); cursor: grab; color: var(--muted); user-select: none; white-space: nowrap; }
+/* The grip stops offering a drag while the list is filtered. */
+.aug td.grip[draggable="false"] { cursor: default; }
+.aug td.grip[draggable="false"] svg { opacity: 0.3; }
 .aug td.grip svg { display: block; width: 14px; height: 14px; }
 .aug td.grip span { display: inline-flex; align-items: center; gap: var(--gap-xs); }
 /* The exclude column is a checkbox only, so it centres under its heading. */
@@ -736,6 +739,9 @@ button.clear:hover { color: var(--text); background: transparent; box-shadow: no
 .aug td.exclude, .aug th.exclude { text-align: center; width: 4.5rem; }
 .aug tr.over td { box-shadow: inset 0 2px 0 var(--accent); }
 .aug tr.off input:not([type="checkbox"]), .aug tr.off select { opacity: 0.4; }
+/* What the inventory filter is doing, beside its box. */
+.filter-note { color: var(--muted); font-size: 12px; }
+#augFilter { width: 14rem; }
 /* A strip between two augment rows, with no height of its own so the table keeps
    its rhythm. A wide invisible band senses the pointer; only the circle is
    clickable, so a stray seam click cannot add a row. */
@@ -794,6 +800,35 @@ button.clear:hover { color: var(--text); background: transparent; box-shadow: no
   background: #35935a;
   box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.35), 0 0 10px rgba(var(--glow-green), 0.25);
 }
+/* An augment's number in a result; a noted one keeps a faint underline. */
+#resultsTable b.augref { cursor: pointer; border-bottom: 1px dotted transparent; }
+#resultsTable b.augref.noted { border-bottom-color: #4a5163; }
+#resultsTable b.augref:hover,
+#resultsTable b.augref:focus-visible {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+  outline: none;
+}
+/* The row a jump landed on, lit briefly. */
+.aug tr.jump td { background: #2a2418; }
+/* On the body, so the panel that scrolls the table cannot clip it. */
+#hoverTip {
+  position: fixed;
+  z-index: 50;
+  max-width: 18rem;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #101218;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+#hoverTip[hidden] { display: none; }
 .inline { display: inline-flex; flex-direction: row; align-items: center; gap: var(--gap-sm); color: var(--text); font-size: 13px; }
 .tip { position: relative; }
 .tip::after {
