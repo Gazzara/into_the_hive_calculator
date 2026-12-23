@@ -30,6 +30,12 @@
   --muted: #9a958c;
   --accent: #e0a15a;
   --bad: #e07a6a;
+  /* Hover glow, as rgb parts so one alpha ramp serves every hue. A neutral
+     control glows in the accent; a coloured one keeps its own meaning. */
+  --glow: 224, 161, 90;
+  --glow-green: 109, 202, 134;
+  --glow-red: 224, 106, 106;
+  --glow-amber: 232, 200, 106;
 }
 * { box-sizing: border-box; }
 body {
@@ -169,52 +175,130 @@ input, button, select {
 input, button, select { height: var(--ctl-h); }
 input[type="checkbox"] { height: auto; margin: 0; }
 input[type="number"] { width: 4.5rem; }
-/* The stepper is one control: two buttons and a box, all the working height. */
-.stepper { display: inline-flex; align-items: center; gap: var(--gap-xs); }
+/* The stepper is one control: a pair of chevrons and a box, all the working
+   height, joined by a shared border like the target picker. */
+.stepper { display: inline-flex; align-items: stretch; }
 .stepper input {
   width: 2.6rem;
   height: var(--ctl-h);
   padding: 0 6px;
   text-align: center;
+  border-radius: 4px 0 0 4px;
   -moz-appearance: textfield;
   appearance: textfield;
 }
 .stepper input::-webkit-outer-spin-button,
 .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper .steps { display: inline-flex; align-items: stretch; margin-left: -1px; }
 .stepper button.arrow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ctl-h);
+  width: 24px;
   height: var(--ctl-h);
   min-width: 0;
-  flex: 0 0 auto;
   padding: 0;
   line-height: 0;
   color: var(--muted);
+  border-radius: 0;
+}
+.stepper button.arrow:first-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-right: -1px;
+}
+.stepper button.arrow:last-child {
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
 }
 .stepper button.arrow svg { display: block; width: 14px; height: 14px; }
-.stepper button.arrow:hover { color: var(--text); }
-/* The target is picked from the amounts the ladder has, plus Any and No. */
-select.target {
+.stepper button.arrow:hover:not(:disabled) { color: var(--text); border-color: #454c5e; }
+.stepper button.arrow:disabled { cursor: default; opacity: 0.35; }
+/* The target box is a button, not a select: the list under it is the page's own,
+   so a rule between entries renders the same in every browser. */
+.menu { position: relative; display: inline-flex; }
+.menu .target {
   width: var(--target-w);
   min-width: 0;
   height: var(--ctl-h);
-  padding: 0 2px;
+  padding: 0 22px 0 2px;
   font-weight: 600;
   text-align: center;
-  text-align-last: center;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   color: var(--muted);
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
+  background: #101218;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  /* The chevron that says the box opens a list. */
+  position: relative;
 }
-select.target::-ms-expand { display: none; }
-select.target.pos { color: #6dca86; background: #1a2820; border-color: #2d4a38; }
-select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
-select.target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
+.menu .target::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+/* The list, drawn over the table so a row's height never changes. It is fixed, so
+   it is placed against the window and cannot be clipped by the panel it sits in;
+   the open code sets its position and height. */
+.menu .options {
+  position: fixed;
+  z-index: 40;
+  min-width: 0;
+  /* Height is set per open to the room the window has, so a short list is never
+     cut short and a long one only scrolls once it truly reaches the edge. The
+     gutter is not reserved: a list that fits should show no scrollbar track. */
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+  padding: 3px 0;
+  background: #101218;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.menu .options[hidden] { display: none; }
+.menu .option {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #6dca86;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu .option:hover,
+.menu .option:focus-visible {
+  background: #232833;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+}
+.menu .option.on { background: #1d2530; }
+/* An entry that cannot apply right now, e.g. At Least at the cap. */
+.menu .option[hidden] { display: none; }
+/* A rule above the first rung of a new bonus entry. It is a real border here,
+   since the list is the page's own markup rather than a native popup. */
+.menu .option.rule { border-top: 1px solid #3b4356; margin-top: 3px; padding-top: 6px; }
+.menu .option[data-value="no"] { color: #e06a6a; }
+.menu .option[data-value="any"] { color: #e8c86a; }
+.menu .target.pos { color: #6dca86; background: #1a2820; border-color: #2d4a38; }
+.menu .target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
+.menu .target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
 /* The approximate bonus level, in the quality color of the level it names. */
 td.approx {
   color: var(--q);
@@ -228,85 +312,143 @@ td.approx:empty::after { content: "\2014"; opacity: 0.3; font-weight: 400; color
 /* The entry count, tabular and centred. */
 td.count, th.count { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.count { color: var(--text); }
+/* A lone zero means no entry can fill the target, so it reads as the same dash an
+   empty Bonus Level shows. A range that starts at zero is a real span and keeps
+   its numbers. The text is hidden rather than removed, so sorting still sees it. */
+td.count.none { color: transparent; font-variant-numeric: normal; }
+td.count.none::after { content: "\2014"; opacity: 0.3; font-weight: 400; color: var(--muted); }
 /* Headings centred over the controls they name. */
 #bonusTable th { text-align: center; }
-.bonus { display: inline-flex; align-items: center; gap: var(--gap-xs); vertical-align: middle; }
-.bonus button {
+/* A rule between the bonus name and the controls it targets, so the eye reads
+   the label column and the input column as two groups. It is a column edge, not
+   a row edge, so it runs the full height and sits a shade brighter. */
+#bonusTable th:nth-child(2), #bonusTable td:nth-child(2) {
+  border-left: 1px solid #3b4356;
+  padding-left: var(--gap-lg);
+}
+#bonusTable th:first-child { text-align: left; }
+.bonus { display: inline-flex; align-items: stretch; vertical-align: middle; }
+/* The two chevrons are one control: a single outline split down the middle, so
+   the pair reads as one block rather than two loose buttons. */
+.bonus .steps { display: inline-flex; align-items: stretch; }
+.bonus .steps button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ctl-h);
+  width: 26px;
   height: var(--ctl-h);
   min-width: 0;
   padding: 0;
   line-height: 0;
   color: var(--muted);
+  border-radius: 0;
 }
-.bonus button svg { display: block; width: 14px; height: 14px; }
-.bonus button:hover:not(:disabled) { color: var(--text); border-color: var(--line); }
-.bonus button:disabled { cursor: default; opacity: 0.35; }
+.bonus .steps button:first-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-right: -1px;
+}
+.bonus .steps button:last-child {
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+.bonus .steps button svg { display: block; width: 14px; height: 14px; }
+.bonus .steps button:hover:not(:disabled) { color: var(--text); border-color: #454c5e; }
+.bonus .steps button:disabled { cursor: default; opacity: 0.35; }
+/* The chevrons and the dropdowns sit flush, so the row reads as one control. The
+   chevrons follow the box, so the pair keeps its outer corners on the right. */
+.bonus .steps { margin-left: -1px; }
 .joined { display: inline-flex; align-items: stretch; }
-.joined select { border-radius: 0; }
+/* The comparator is the left-hand half, so its outer corners are the left ones. */
+.joined .menu:first-child .target {
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+/* The target is the right-hand half, so it keeps the right corners. */
+.joined .menu:last-child .target {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
 /* Overlap the shared border only while both halves show. */
-.joined:not(.wide) select + select { margin-left: -1px; }
-.joined select:first-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
-.joined select:last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+.joined:not(.wide) .menu + .menu { margin-left: -1px; }
 /* A single-level bonus has no comparator, so its value box spans the whole pair
    width. That keeps every row on the page exactly the same width, which is what
    the eye reads as aligned; the saving comes from the boxes themselves being
    measured to their content. */
-.joined.solo select.target {
+.joined.solo .menu .target {
   width: calc(var(--op-w) + var(--target-w) - 1px);
-  border-radius: 4px;
+  border-radius: 4px 0 0 4px;
 }
 /* The comparator's slot is folded into the value on No and Any, so this state
    measures exactly what a numeric row does and the column never moves. The width
    is the pair minus their shared overlap. */
-.joined.wide select.op { display: none; }
-.joined.wide select.target {
+.joined.wide .menu:first-child { display: none; }
+.joined.wide .menu .target {
   width: calc(var(--op-w) + var(--target-w) - 1px);
-  border-radius: 4px;
+  border-radius: 4px 0 0 4px;
   background: #101218;
   border-color: var(--line);
   color: var(--muted);
 }
-.joined.wide select.target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
-.joined.wide select.target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
-select.op {
+.joined.wide .menu .target.idle { color: #e8c86a; background: #2a2418; border-color: #5a4c2a; }
+.joined.wide .menu .target.neg { color: #e06a6a; background: #2a1c1c; border-color: #5a3030; }
+/* One hover glow for every control, so the whole UI answers the pointer the same
+   way. Each rule below only picks the hue; the shape of the glow is shared. A
+   coloured control glows in its own meaning, a neutral one in the accent, and
+   nothing glows while disabled. */
+button:hover:not(:disabled),
+select:hover:not(:disabled),
+input:hover:not(:disabled):not([type="checkbox"]) {
+  box-shadow: 0 0 0 1px rgba(var(--glow), 0.18), 0 0 8px rgba(var(--glow), 0.12);
+}
+/* A slot's chip is the control, so its selects stay quiet inside it. */
+.joined.slot select:hover { box-shadow: none; }
+/* Both halves of the picker lift a little under the pointer, the same way the
+   chevrons do, so the whole control reads as one thing. */
+.menu .target:not(:disabled):hover {
+  color: var(--text);
+  border-color: #454c5e;
+}
+/* A coloured state keeps its own hue, so the glow reads as that state's. */
+.menu .target.pos:hover { border-color: #3f6b4f; box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.2), 0 0 8px rgba(var(--glow-green), 0.14); }
+.menu .target.neg:hover { border-color: #6b3a3a; box-shadow: 0 0 0 1px rgba(var(--glow-red), 0.2), 0 0 8px rgba(var(--glow-red), 0.14); }
+.menu .target.idle:hover { border-color: #6b5a32; box-shadow: 0 0 0 1px rgba(var(--glow-amber), 0.2), 0 0 8px rgba(var(--glow-amber), 0.14); }
+/* Both halves of a row are the same control, so they share a look. The comparator
+   reads in the green of a numeric target; the target carries its own state. */
+.menu .target.op {
   width: var(--op-w);
-  height: var(--ctl-h);
-  padding: 0 4px;
+  min-width: 74px;
   font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-  text-align-last: center;
   color: #6dca86;
   background: #1a2820;
   border-color: #2d4a38;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
 }
-select.op::-ms-expand { display: none; }
-select.op.muted {
+/* With no amount to compare, the comparator is inert. */
+.menu .target.op:disabled {
   color: transparent;
   background: #101218;
   border-color: var(--line);
   cursor: default;
 }
-select.op.muted option { color: var(--text); }
-select.op:disabled { opacity: 1; }
-/* A target's options are colored by what they are, not by the state the control
-   happens to be in: an amount is always green, No red, Any amber. Inheriting
-   would paint every amount red while the row reads No. */
-select.target option { color: #6dca86; background: #101218; }
-select.target option[value="no"] { color: #e06a6a; }select.target option[value="any"] { color: #e8c86a; }
+/* The list of a disabled comparator still reads, in case it is opened by key. */
+.menu .target.op:disabled + .options .option { color: var(--text); }
 button { cursor: pointer; background: #242833; }
-button:hover { background: #2c313e; }
+button:hover:not(:disabled) { background: #2c313e; }
 #calc, #addAugment { color: #e3ffe9; background: #2d7a48; border-color: #6dca86; }
 #resetTargets, button.drop { color: #ffe4e4; background: #8a3438; border-color: #e07a6a; }
+/* A coloured button glows in its own colour, so the light matches what it does. */
+#calc:hover:not(:disabled), #addAugment:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.3), 0 0 10px rgba(var(--glow-green), 0.2);
+}
+#resetTargets:hover:not(:disabled), button.drop:hover:not(:disabled),
+#presetDelete:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(var(--glow-red), 0.3), 0 0 10px rgba(var(--glow-red), 0.2);
+}
 button.drop {
   display: inline-flex;
   align-items: center;
@@ -333,7 +475,7 @@ button.drop svg { display: block; width: 14px; height: 14px; }
   font-size: 12px;
   padding: 0 11px;
 }
-.preset button:hover { background: #2b3b47; color: #cfe8f2; }
+.preset button:hover { background: #2b3b47; color: #cfe8f2; box-shadow: none; }
 .preset button.set {
   display: inline-flex;
   align-items: center;
@@ -343,7 +485,7 @@ button.drop svg { display: block; width: 14px; height: 14px; }
   box-shadow: inset 1px 0 0 #16212a;
 }
 .preset button.set svg { display: block; width: 13px; height: 13px; }
-.preset button.set:hover { background: #2b3b47; color: #cfe8f2; }
+.preset button.set:hover { background: #2b3b47; color: #cfe8f2; box-shadow: none; }
 #presetDialog {
   color: var(--text);
   background: var(--panel);
@@ -537,7 +679,7 @@ button.clear {
   color: var(--muted);
 }
 button.clear svg { display: block; width: 14px; height: 14px; }
-button.clear:hover { color: var(--text); background: transparent; }
+button.clear:hover { color: var(--text); background: transparent; box-shadow: none; }
 .aug tr.off button.clear { opacity: 0.4; }
 .aug td.grip { width: var(--grip-w); cursor: grab; color: var(--muted); user-select: none; white-space: nowrap; }
 .aug td.grip svg { display: block; width: 14px; height: 14px; }
@@ -601,7 +743,10 @@ button.clear:hover { color: var(--text); background: transparent; }
   height: 10px;
   flex: none;
 }
-.aug tr.insert td > button:hover { background: #35935a; }
+.aug tr.insert td > button:hover {
+  background: #35935a;
+  box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.35), 0 0 10px rgba(var(--glow-green), 0.25);
+}
 .inline { display: inline-flex; flex-direction: row; align-items: center; gap: var(--gap-sm); color: var(--text); font-size: 13px; }
 .tip { position: relative; }
 .tip::after {
@@ -645,7 +790,7 @@ button.stale { border-color: var(--accent); color: var(--accent); }
   color: var(--muted);
   font-size: 13px;
 }
-.subtabs button:hover { background: transparent; color: var(--text); }
+.subtabs button:hover { background: transparent; color: var(--text); box-shadow: none; }
 .subtabs button[aria-selected="true"] {
   color: var(--accent);
   border-bottom-color: var(--accent);

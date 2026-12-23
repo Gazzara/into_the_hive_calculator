@@ -4,7 +4,10 @@ var Catalog = (function () {
 
   var ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
   var SLOTS = 3;   // bonus slots on one augment
-  var PICK = 3;    // augments a set holds
+  var PICK = 3;    // augments a weapon holds, and so the most a set can pick
+  // A weapon takes PICK augments of SLOTS entries each, which is every bonus
+  // entry a set can hold, so no allowance can usefully ask for more misses.
+  var ENTRIES = PICK * SLOTS;
 
   // Quality is the level a bonus is held at: white, green, blue, purple, yellow,
   // then red from six up.
@@ -58,7 +61,16 @@ var Catalog = (function () {
     return rows;
   }
 
-  // Every list of bonuses reads in this color order.
+  // What a color means, so a trait can be placed without guessing. The game does
+  // not name these; they exist to make a table scannable. Every list of bonuses
+  // reads in this order.
+  //
+  //   red    a direct offensive boost: hits harder, swings or fires faster,
+  //          reaches further
+  //   orange an offensive effect laid on top of a hit: burn, bleed, shock
+  //   green  sustain: reload, capacity, duration, cooldown, health, shields
+  //   blue   a special ability's own numbers, e.g. ultimate or awakening charge
+  //   purple a perk, held as a single entry: it is on or it is not
   var COLORS = ["red", "orange", "green", "blue", "purple"];
 
   function byColor(a, b) {
@@ -87,7 +99,6 @@ var Catalog = (function () {
       byName: {},
       effect: null,
       slot: null,
-      levelOf: null,
       presets: []
     };
     index(variant);
@@ -149,16 +160,6 @@ var Catalog = (function () {
       }
       return best;
     };
-    // The level holding exactly this amount, for reading a preset back.
-    variant.levelOf = function (bonusName, amount) {
-      var bonus = byName[bonusName];
-      if (!bonus) return null;
-      var want = Math.abs(amount);
-      for (var i = 0; i < bonus.amounts.length; i++) {
-        if (bonus.amounts[i] === want) return i + 1;
-      }
-      return null;
-    };
   }
 
   // A build is [bonus, amount] pairs; anything left out is "Any", and "no" rules
@@ -193,22 +194,22 @@ var Catalog = (function () {
   }
 
   var WEAPON = table("weapon", "Weapon", [
-    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", unit: "%" },
-    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%", unit: "%" },
-    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%", unit: "%" },
-    { name: "Explosive Rounds", color: "orange", unit: "%", text: [
+    { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+    { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
+    { name: "Weak Spot Damage", color: "red", values: [10, 20, 35, 50], step: 15, peak: 80, fmt: "+{v}%" },
+    { name: "Explosive Rounds", color: "orange", text: [
       "10% chance, 3-stud blast",
       "15% chance, 3.5-stud blast",
       "20% chance, 4-stud blast",
       "25% chance, 4.5-stud blast"
     ] },
-    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs", unit: "arcs" },
-    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed", unit: "bleed" },
-    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
-    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
-    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced", unit: "pierce" },
-    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%", unit: "%" },
-    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
+    { name: "Chain Lightning", color: "orange", values: [2, 3, 4, 5], step: 1, peak: 6, fmt: "{v} arcs" },
+    { name: "Bleed", color: "orange", values: [3, 4, 5, 6], step: 1, peak: 10, fmt: "{v} base bleed" },
+    { name: "Reload Speed", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Magazine Size", color: "green", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
+    { name: "Piercing", color: "green", values: [1, 2, 3], step: 1, peak: 4, fmt: "{v} pierced" },
+    { name: "Ricochet", color: "blue", values: [15, 25, 35, 50], step: 15, peak: 100, fmt: "+{v}%" },
+    { name: "Ultimate Charge", color: "blue", values: [10, 20, 30, 40], step: 10, peak: 60, fmt: "+{v}%" },
     { name: "Sidearm", color: "purple", text: ["Fits the secondary slot"] },
     { name: "Auto Loader", color: "purple", text: ["Reloads while put away"] }
   ]);
@@ -216,15 +217,15 @@ var Catalog = (function () {
   var VARIANTS = [
     WEAPON,
     table("utility", "Utility", [
-      { name: "Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%", unit: "%" },
-      { name: "Cooldown", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%", unit: "%" },
-      { name: "Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
-      { name: "Turret Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
-      { name: "Turret Fire Rate", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
-      { name: "Turret Health", color: "green", values: [20, 40, 60], step: 20, peak: 100, fmt: "+{v}%", unit: "%" },
-      { name: "Fire Rounds", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} base burn", unit: "burn" },
-      { name: "Twin Turret", color: "purple", text: ["Two turrets down"] },
-      { name: "Shock Dome", color: "purple", values: [4, 8, 12], step: 4, peak: 16, fmt: "{v} damage per second", unit: "dps" }
+      { name: "Turret Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Turret Fire Rate", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Shock Dome", color: "red", values: [4, 8, 12], step: 4, peak: 16, fmt: "{v} damage per second" },
+      { name: "Fire Rounds", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} base burn" },
+      { name: "Duration", color: "green", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
+      { name: "Cooldown", color: "green", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
+      { name: "Turret Health", color: "green", values: [20, 40, 60], step: 20, peak: 100, fmt: "+{v}%" },
+      { name: "Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Twin Turret", color: "purple", text: ["Two turrets down"] }
     ], [
       ["Shock Trap", [
         ["Radius", 50],
@@ -239,16 +240,16 @@ var Catalog = (function () {
       ]]
     ]),
     table("throwable", "Throwable", [
-      { name: "Effect Duration", color: "blue", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%", unit: "%" },
-      { name: "Recharge", color: "blue", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%", unit: "%" },
-      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
-      { name: "Throwable Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%", unit: "%" },
-      { name: "Lingering Fire", color: "orange", unit: "studs", text: [
+      { name: "Throwable Damage", color: "red", values: [10, 20, 30], step: 10, peak: 60, fmt: "+{v}%" },
+      { name: "Lingering Fire", color: "orange", text: [
         "3-stud fire for 4 s",
         "3.5-stud fire for 6 s",
         "4-stud fire for 8 s"
       ] },
-      { name: "Cluster", color: "purple", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments", unit: "frag" },
+      { name: "Effect Duration", color: "green", values: [15, 30, 45], step: 15, peak: 90, fmt: "+{v}%" },
+      { name: "Recharge", color: "green", values: [-10, -20, -30], step: -10, peak: -50, fmt: "{v}%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Cluster", color: "blue", values: [2, 3, 4], step: 1, peak: 5, fmt: "{v} fragments" },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ], [
       ["Throwing Axe", [
@@ -280,17 +281,17 @@ var Catalog = (function () {
       ], { allowOverflow: 1 }]
     ]),
     table("demolition", "Demolition", [
-      { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
-      { name: "Swing Speed", color: "red", values: [8, 16, 24], step: 8, peak: 40, fmt: "+{v}%", unit: "%" },
-      { name: "Wide Sweep", color: "blue", values: [1, 2, 3], step: 1, peak: 4, unit: "studs", fmt: function (v) {
+      { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Swing Speed", color: "red", values: [8, 16, 24], step: 8, peak: 40, fmt: "+{v}%" },
+      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second" },
+      { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%" },
+      { name: "Bloodfuel", color: "green", text: ["25% of the tank a kill"] },
+      { name: "Wide Sweep", color: "blue", values: [1, 2, 3], step: 1, peak: 4, fmt: function (v) {
         return "+" + v + (v === 1 ? " stud" : " studs") + " of sweep";
       } },
-      { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%", unit: "%" },
-      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%", unit: "%" },
-      { name: "Fuel Tank", color: "green", values: [15, 30, 45], step: 15, peak: 75, fmt: "+{v}%", unit: "%" },
-      { name: "Seismic Strike", color: "purple", unit: "studs", text: ["6-stud shockwave on rock"] },
-      { name: "Bloodfuel", color: "purple", unit: "%", text: ["25% of the tank a kill"] },
-      { name: "Incendiary Bit", color: "orange", values: [4, 7, 10], step: 3, peak: 14, fmt: "{v} burn a second", unit: "burn/s" },
+      { name: "Excavation", color: "blue", values: [5, 10, 15], step: 5, peak: 25, fmt: "+{v}%" },
+      { name: "Blast Radius", color: "blue", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
+      { name: "Seismic Strike", color: "purple", text: ["6-stud shockwave on rock"] },
       { name: "Aftershock", color: "purple", text: ["A second, smaller blast"] },
       { name: "Extra Charge", color: "purple", text: ["+1 charge"] }
     ], [
@@ -426,6 +427,7 @@ var Catalog = (function () {
     VARIANTS: VARIANTS,
     SLOTS: SLOTS,
     PICK: PICK,
+    ENTRIES: ENTRIES,
     OPS: OPS,
     variant: variant,
     variantId: variantId,

@@ -5,6 +5,7 @@ var Store = (function () {
   var FORMAT = "into-the-hive-config";
   var SLOTS = Catalog.SLOTS;
   var PICK = Catalog.PICK;
+  var ENTRIES = Catalog.ENTRIES;
   var PAGE = 50;   // result rows per page
   var SUBS = ["inventory", "stats", "calculator"];
   var state = null;
@@ -17,7 +18,7 @@ var Store = (function () {
   }
 
   function cleanAllow(value) {
-    return cleanInt(value, 0, 0, Infinity);
+    return cleanInt(value, 0, 0, ENTRIES);
   }
 
   // A target this bonus can actually take. The picker offers a fixed list, so
@@ -65,7 +66,7 @@ var Store = (function () {
       var targets = item.targets && typeof item.targets === "object" ? item.targets : {};
       var shot = {
         name: name,
-        pick: cleanInt(item.pick, 1, 1, 5),
+        pick: cleanInt(item.pick, 1, 1, PICK),
         allowInclude: cleanAllow(item.allowInclude),
         allowExclude: cleanAllow(item.allowExclude),
         allowOverflow: cleanAllow(item.allowOverflow),
@@ -98,7 +99,7 @@ var Store = (function () {
     var targets = ui.targets && typeof ui.targets === "object" ? ui.targets : {};
     var fallback = defaults();
     var loaded = {
-      pick: cleanInt(ui.pick, fallback.pick, 1, 5),
+      pick: cleanInt(ui.pick, fallback.pick, 1, PICK),
       autoCalc: ui.autoCalc === undefined ? fallback.autoCalc : !!ui.autoCalc,
       ignoreExcludes: !!ui.ignoreExcludes,
       allowInclude: ui.allowInclude === undefined ? fallback.allowInclude : cleanAllow(ui.allowInclude),
@@ -226,7 +227,6 @@ var Store = (function () {
             color: bonus.color,
             max: bonus.max,
             top: bonus.top,
-            unit: bonus.unit || "",
             amounts: bonus.amounts,
             text: bonus.text,
             topAmount: bonus.topAmount,
@@ -296,7 +296,7 @@ var Store = (function () {
 
     switch (op.op) {
       case "pick":
-        ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
+        ui.pick = cleanInt(op.pick, ui.pick, 1, PICK);
         stale = true;
         break;
       case "auto":
@@ -418,7 +418,7 @@ var Store = (function () {
     var name = String(op.name || "").trim();
     if (!name) return;
     if (op.action === "save") {
-      if ("pick" in op) ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
+      if ("pick" in op) ui.pick = cleanInt(op.pick, ui.pick, 1, PICK);
       if ("allowInclude" in op) ui.allowInclude = cleanAllow(op.allowInclude);
       if ("allowExclude" in op) ui.allowExclude = cleanAllow(op.allowExclude);
       if ("allowOverflow" in op) ui.allowOverflow = cleanAllow(op.allowOverflow);

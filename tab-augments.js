@@ -1,11 +1,7 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// A select of every bonus; the empty first option is the blank slot. A variant
-// with more than one kind gets a header per kind.
-//
-// The header is a disabled option, not an <optgroup>: Chromium forces its own
-// bold italic on optgroup labels and ignores CSS.
+// A select of every bonus; the empty first option is the blank slot.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";

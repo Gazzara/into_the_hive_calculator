@@ -25,15 +25,10 @@ var Migrate = (function () {
     return Math.min(held * top, ceiling);
   }
 
-  // What a level is worth. A target is set in this, not in the level. The
+  // A level target to an amount target, for files saved before amounts. A level
+  // of zero was never a real level, so it means the bonus was ruled out. The
   // ladder belongs to the variant the target came from, so it must be passed in:
   // a Utility level means nothing on the Weapon ladder.
-  function amountOf(variant, name, level) {
-    return variant.amount(name, level);
-  }
-
-  // A level target to an amount target, for files saved before amounts. A level
-  // of zero was never a real level, so it means the bonus was ruled out.
   function toAmount(variant, text, name) {
     if (text === "no" || text === "any") return text;
     var op = text.indexOf("<=") === 0 ? "<="
@@ -43,7 +38,7 @@ var Migrate = (function () {
     if (op === null) return "any";
     var level = Number(text.slice(op.length));
     if (!isFinite(level) || level <= 0) return op === ">=" ? "any" : "no";
-    var amount = amountOf(variant, name, level);
+    var amount = variant.amount(name, level);
     if (!amount) return op === ">=" ? "any" : "no";
     return op + amount;
   }
@@ -71,7 +66,7 @@ var Migrate = (function () {
     if (n < 0) return op === ">=" ? "any" : "no";
     var level = levelsOf(name, n);
     if (!level) return op === ">=" ? "any" : "no";
-    return op + amountOf(WEAPON, name, level);
+    return op + WEAPON.amount(name, level);
   }
 
   function targets(map) {

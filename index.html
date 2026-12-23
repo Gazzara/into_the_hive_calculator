@@ -81,33 +81,41 @@
       <span class="inline">
         <span>Pick Augments</span>
         <span class="stepper">
-          <button type="button" id="pickDown" class="arrow" aria-label="Fewer augments"></button>
-          <input id="pick" type="number" min="1" max="5" value="3">
-          <button type="button" id="pickUp" class="arrow" aria-label="More augments"></button>
+          <input id="pick" type="number" min="1" max="3" value="3">
+          <span class="steps">
+            <button type="button" id="pickDown" class="arrow" aria-label="Fewer augments"></button>
+            <button type="button" id="pickUp" class="arrow" aria-label="More augments"></button>
+          </span>
         </span>
       </span>
       <span class="inline">
         <span class="tip" data-tip="How many wanted bonus entries the set may still be short of">Unmet Includes</span>
         <span class="stepper">
-          <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
-          <input id="allowInclude" type="number" min="0" value="1">
-          <button type="button" id="allowIncludeUp" class="arrow" aria-label="More unmet includes"></button>
+          <input id="allowInclude" type="number" min="0" max="9" value="1">
+          <span class="steps">
+            <button type="button" id="allowIncludeDown" class="arrow" aria-label="Fewer unmet includes"></button>
+            <button type="button" id="allowIncludeUp" class="arrow" aria-label="More unmet includes"></button>
+          </span>
         </span>
       </span>
       <span class="inline">
         <span class="tip" data-tip="How many bonus entries marked &quot;No&quot; the set may still contain">Unmet Excludes</span>
         <span class="stepper">
-          <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
-          <input id="allowExclude" type="number" min="0" value="0">
-          <button type="button" id="allowExcludeUp" class="arrow" aria-label="More unmet excludes"></button>
+          <input id="allowExclude" type="number" min="0" max="9" value="0">
+          <span class="steps">
+            <button type="button" id="allowExcludeDown" class="arrow" aria-label="Fewer unmet excludes"></button>
+            <button type="button" id="allowExcludeUp" class="arrow" aria-label="More unmet excludes"></button>
+          </span>
         </span>
       </span>
       <span class="inline">
         <span class="tip" data-tip="How many extra bonus entries are allowed">Totally Wasted</span>
         <span class="stepper">
-          <button type="button" id="allowOverflowDown" class="arrow" aria-label="Fewer totally wasted bonus entries"></button>
-          <input id="allowOverflow" type="number" min="0" value="0">
-          <button type="button" id="allowOverflowUp" class="arrow" aria-label="More totally wasted bonus entries"></button>
+          <input id="allowOverflow" type="number" min="0" max="9" value="0">
+          <span class="steps">
+            <button type="button" id="allowOverflowDown" class="arrow" aria-label="Fewer totally wasted bonus entries"></button>
+            <button type="button" id="allowOverflowUp" class="arrow" aria-label="More totally wasted bonus entries"></button>
+          </span>
         </span>
       </span>
     </div>

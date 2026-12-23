@@ -160,24 +160,215 @@ function paintPager(id, page, pages) {
 
 function paintSteppers() {
   const marks = {
-    pickDown: "minus", pickUp: "plus",
-    allowIncludeDown: "minus", allowIncludeUp: "plus",
-    allowExcludeDown: "minus", allowExcludeUp: "plus",
-    allowOverflowDown: "minus", allowOverflowUp: "plus"
+    pickDown: "prev", pickUp: "next",
+    allowIncludeDown: "prev", allowIncludeUp: "next",
+    allowExcludeDown: "prev", allowExcludeUp: "next",
+    allowOverflowDown: "prev", allowOverflowUp: "next"
   };
   for (const id in marks) $(id).append(icon(marks[id]));
+}
+
+// The ends of each stepper's range. Pick is the augments a weapon holds, and an
+// allowance cannot exceed the bonus entries a weapon can carry, so both are
+// capped by the game rather than by the UI.
+const STEP_LIMITS = {
+  pick: [1, Catalog.PICK],
+  allowInclude: [0, Catalog.ENTRIES],
+  allowExclude: [0, Catalog.ENTRIES],
+  allowOverflow: [0, Catalog.ENTRIES]
+};
+
+// Dim an arrow at the end of its range, so the control shows where it can still
+// go. A box left empty or unreadable counts as past the low end.
+function paintStepperLimits() {
+  for (const id in STEP_LIMITS) {
+    const value = Number($(id).value);
+    $(id + "Down").disabled = !(value > STEP_LIMITS[id][0]);
+    $(id + "Up").disabled = !(value < STEP_LIMITS[id][1]);
+  }
 }
 
 // The amounts a target can take, in one order: No, Any, then every rung of the
 // ladder. Each rung is labelled with the effect exactly as the game writes it, so
 // the sign and the full wording are always visible.
+//
+// `group` marks where one bonus entry ends and the next begins. A rung costs
+// ceil(amount / topAmount) entries at the highest rolling level, which is the
+// same count the Bonus Entries column reports, so the list is split the same way.
 function targetChoices(bonus) {
-  const out = [{ value: "no", label: "No" }, { value: "any", label: "Any" }];
+  const out = [{ value: "no", label: "No", group: 0 }, { value: "any", label: "Any", group: 1 }];
+  const top = bonus.topAmount || 1;
   Catalog.targetAmounts(bonus).forEach((amount, i) => {
     const text = bonus.text && bonus.text[i];
-    out.push({ value: amount, label: text ? String(text) : amount });
+    out.push({
+      value: amount,
+      label: text ? String(text) : amount,
+      group: 1 + Math.ceil(Number(amount) / top)
+    });
   });
   return out;
+}
+
+// A dropdown built from a button and a list, not a <select>. A native popup is
+// drawn by the browser outside the page, so it cannot be styled to match and it
+// differs between browsers. Owning the list keeps every dropdown identical.
+const openMenus = [];
+
+// One listener for every menu, so repainting the table cannot pile up handlers.
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of openMenus.slice()) {
+    if (!menu.contains(event.target)) closeMenu(menu);
+  }
+});
+
+// A window resize changes the room a list has, so an open one is re-fitted.
+window.addEventListener("resize", () => {
+  for (const menu of openMenus.slice()) menu.place();
+});
+
+// A fixed list does not travel with the page, so it is re-placed while scrolling,
+// and closed if its box leaves the screen.
+window.addEventListener("scroll", () => {
+  for (const menu of openMenus.slice()) {
+    const box = menu.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight) closeMenu(menu);
+    else menu.place();
+  }
+}, { passive: true });
+
+function closeMenu(menu) {
+  const at = openMenus.indexOf(menu);
+  if (at >= 0) openMenus.splice(at, 1);
+  menu.classList.remove("open");
+  menu.querySelector(".options").hidden = true;
+  menu.querySelector(".target").setAttribute("aria-expanded", "false");
+}
+
+// `choices` is a list of { value, label, group? }; `value` is the current one.
+// `onPick` is called with the chosen value. `extra` names a class for the button.
+function targetMenu(choices, value, label, onPick, extra) {
+  const wrap = document.createElement("span");
+  wrap.className = "menu";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "target" + (extra ? " " + extra : "");
+  button.setAttribute("aria-haspopup", "listbox");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", label);
+
+  const list = document.createElement("div");
+  list.className = "options";
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+
+  let index = Math.max(0, choices.findIndex((choice) => choice.value === value));
+
+  const items = choices.map((choice, i) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "option";
+    item.setAttribute("role", "option");
+    item.dataset.value = choice.value;
+    item.textContent = choice.label;
+    // A rule above the first rung of each new entry, so the list reads in the
+    // same entries the Bonus Entries column counts.
+    if (i > 0 && choice.group !== choices[i - 1].group) item.classList.add("rule");
+    item.addEventListener("click", () => {
+      close();
+      onPick(choice.value);
+    });
+    list.append(item);
+    return item;
+  });
+
+  // Fit the list to the window: as tall as its entries need, capped only by the
+  // room actually left on screen. It opens downward when it fits there, and
+  // upward when that gives it more room, so a scrollbar appears only when the
+  // list is longer than the whole visible edge.
+  // Place the list against the window, not against the box: the panel it lives in
+  // clips its own overflow, so an absolutely placed list would be cut off there.
+  // It takes the height its entries need, capped only by the room actually left
+  // on screen, and opens upward when that side has more of it.
+  const place = () => {
+    list.style.maxHeight = "";
+    const box = button.getBoundingClientRect();
+    const width = Math.max(box.width, list.scrollWidth);
+    // The border sits outside the content box, so it is added back or the last
+    // entry lands a couple of pixels past the cap and summons a scrollbar.
+    const chrome = list.offsetHeight - list.clientHeight;
+    const wanted = list.scrollHeight + chrome;
+    const below = window.innerHeight - box.bottom - 8;
+    const above = box.top - 8;
+    const up = wanted > below && above > below;
+    const height = Math.max(80, Math.min(wanted, up ? above : below));
+    list.style.maxHeight = height + "px";
+    list.style.width = width + "px";
+    list.style.left = Math.max(4, Math.min(box.left, window.innerWidth - width - 4)) + "px";
+    list.style.top = (up ? box.top - 4 - height : box.bottom + 4) + "px";
+  };
+
+  const open = () => {
+    // One list at a time, so a row cannot be left open behind another.
+    for (const other of openMenus.slice()) closeMenu(other);
+    openMenus.push(wrap);
+    wrap.classList.add("open");
+    list.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    place();
+    items[index].focus({ preventScroll: true });
+    items[index].scrollIntoView({ block: "nearest" });
+  };
+
+  const close = () => closeMenu(wrap);
+
+  const pick = (i) => {
+    index = Math.min(items.length - 1, Math.max(0, i));
+    for (const item of items) item.classList.toggle("on", item === items[index]);
+    button.textContent = choices[index].label;
+    button.dataset.value = choices[index].value;
+  };
+
+  // The list follows the pointer, then returns focus to the button, so tabbing
+  // on from the control lands where the reader expects.
+  list.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key];
+    if (step !== undefined) {
+      event.preventDefault();
+      const next = step === Infinity ? items.length - 1 : step === -Infinity ? 0 : index + step;
+      index = Math.min(items.length - 1, Math.max(0, next));
+      items[index].focus();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      items[index].click();
+      return;
+    }
+    if (event.key === "Escape" || event.key === "Tab") {
+      close();
+      button.focus();
+    }
+  });
+
+  button.addEventListener("click", () => (wrap.classList.contains("open") ? close() : open()));
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      open();
+    }
+  });
+
+  wrap.append(button, list);
+  wrap.pick = pick;
+  wrap.close = close;
+  wrap.place = place;
+  // Hide one entry without removing it, so the choice survives a state change.
+  wrap.hide = (value, hidden) => {
+    const item = items.find((node) => node.dataset.value === value);
+    if (item) item.hidden = hidden;
+  };
+  return wrap;
 }
 
 // The comparator and value as one joined control; the comparator hides on No/Any.
@@ -195,13 +386,17 @@ function bonusPicker(bonus, levelCell, countCell) {
     if (level) levelCell.dataset.q = String(Catalog.quality(level));
     else delete levelCell.dataset.q;
     countCell.textContent = Catalog.bonusCount(bonus.target, bonus.topAmount, bonus.maxAmount);
+    // A lone zero is the same "nothing" the empty Bonus Level shows, so it is
+    // drawn as the same dash rather than a number. A range that merely starts at
+    // zero is a real span and keeps its text.
+    countCell.classList.toggle("none", countCell.textContent === "0");
   };
 
   const down = document.createElement("button");
   down.type = "button";
   down.className = "step";
   down.setAttribute("aria-label", "Previous target for " + bonus.name);
-  down.append(icon("minus"));
+  down.append(icon("prev"));
 
   const group = document.createElement("span");
   group.className = "joined";
@@ -210,64 +405,69 @@ function bonusPicker(bonus, levelCell, countCell) {
   // Least all mean the same, so the comparator is left out entirely.
   const single = bonus.max === 1;
 
-  const opSel = document.createElement("select");
-  if (!single) {
-    opSel.className = "op";
-    opSel.setAttribute("aria-label", "Comparison for " + bonus.name);
-    for (const op of Catalog.OPS) {
-      const opt = document.createElement("option");
-      opt.value = op.id;
-      opt.textContent = op.label;
-      opSel.append(opt);
-    }
-  }
+  // The comparator is the same kind of dropdown as the target, so the two halves
+  // of a row look and behave alike.
+  const opSel = single ? null : targetMenu(
+    Catalog.OPS.map((op) => ({ value: op.id, label: op.label })),
+    Catalog.targetOp(bonus.target) || ">=",
+    "Comparison for " + bonus.name,
+    (value) => send(Catalog.targetAmount(bonus.target), value),
+    "op"
+  );
 
   // The value is picked from the amounts this ladder actually has, plus Any and
   // No, so a target can never name an amount that does not exist.
-  const sel = document.createElement("select");
-  sel.className = "target";
-  sel.setAttribute("aria-label", "Target for " + bonus.name);
-  for (const choice of targetChoices(bonus)) {
-    const opt = document.createElement("option");
-    opt.value = choice.value;
-    opt.textContent = choice.label;
-    sel.append(opt);
-  }
+  const sel = targetMenu(targetChoices(bonus), bonus.target, "Target for " + bonus.name, (value) => {
+    // Any and No replace the whole target; an amount keeps the comparator.
+    if (value === "no" || value === "any") {
+      send(value, null);
+      return;
+    }
+    // A single-level bonus has no comparator to keep, so Exactly is used and the
+    // value reads as the plain amount it is.
+    send(value, Catalog.targetOp(bonus.target) || "=");
+  });
 
-  // The unit lives in the option labels, so there is no separate cell to keep
-  // in step with the value or to color differently from it.
   const up = document.createElement("button");
   up.type = "button";
   up.className = "step";
   up.setAttribute("aria-label", "Next target for " + bonus.name);
-  up.append(icon("plus"));
+  up.append(icon("next"));
 
   const render = () => {
     const value = Catalog.targetAmount(bonus.target);
     const op = Catalog.targetOp(bonus.target);
     const numeric = op !== null;
     const amount = Number(value);
-    sel.value = numeric ? value : bonus.target;
-    sel.classList.toggle("pos", numeric);
-    sel.classList.toggle("neg", bonus.target === "no");
-    sel.classList.toggle("idle", bonus.target === "any");
+    sel.pick(targetChoices(bonus).findIndex((choice) => choice.value === (numeric ? value : bonus.target)));
+    // The state colors belong to the box, not to the wrapper that holds the list.
+    const box = sel.querySelector(".target");
+    box.classList.toggle("pos", numeric);
+    box.classList.toggle("neg", bonus.target === "no");
+    box.classList.toggle("idle", bonus.target === "any");
     if (!single) {
       // At the cap, At Least and Exactly mean the same, so At Least is hidden
       // from the list rather than shown greyed out, and Exactly stands in for it.
       // The stored comparator is untouched, so stepping down restores it.
       const capped = numeric && amount >= bonus.maxAmount;
-      opSel.value = op === null ? ">=" : capped && op === ">=" ? "=" : op;
-      for (const opt of opSel.options) {
-        if (opt.value === ">=") opt.hidden = capped;
-      }
+      const chosen = op === null ? ">=" : capped && op === ">=" ? "=" : op;
+      opSel.pick(Catalog.OPS.findIndex((row) => row.id === chosen));
+      // At the cap, At Least can never be met, so it is offered but inert.
+      opSel.hide(">=", capped);
       opSel.classList.toggle("muted", !numeric);
-      opSel.disabled = !numeric;
+      // A row with no amount has nothing to compare, so the box cannot be opened.
+      opSel.querySelector(".target").disabled = !numeric;
     }
     // A single-level bonus has no comparator to fold in, so its value box keeps
     // the plain target width in every state. Otherwise the box widens for No and
     // Any, where there is no comparator to show either.
     group.classList.toggle("solo", single);
     group.classList.toggle("wide", !single && !numeric);
+    // The arrows stop at the ends of the same list the dropdown shows.
+    const list = walk();
+    const at = list.indexOf(here());
+    down.disabled = at <= 0;
+    up.disabled = at >= list.length - 1;
     paintLevel(numeric ? amount : 0);
   };
 
@@ -296,23 +496,16 @@ function bonusPicker(bonus, levelCell, countCell) {
   render();
   down.addEventListener("click", () => step(-1));
   up.addEventListener("click", () => step(1));
-  sel.addEventListener("change", () => {
-    // Any and No replace the whole target; an amount keeps the comparator.
-    if (sel.value === "no" || sel.value === "any") {
-      send(sel.value, null);
-      return;
-    }
-    // A single-level bonus has no comparator to keep, so Exactly is used and the
-    // value reads as the plain amount it is.
-    send(sel.value, Catalog.targetOp(bonus.target) || "=");
-  });
-  if (!single) {
-    opSel.addEventListener("change", () => send(Catalog.targetAmount(bonus.target), opSel.value));
-  }
+
+  // The two chevrons are one block, so the pair reads as a single control. They
+  // sit after the box they step, so the eye meets the value first.
+  const steps = document.createElement("span");
+  steps.className = "steps";
+  steps.append(down, up);
 
   group.append(sel);
   if (!single) group.prepend(opSel);
-  picker.append(down, group, up);
+  picker.append(group, steps);
   return picker;
 }
 
@@ -343,28 +536,32 @@ function paintBonusPicker() {
     tr.append(name, cell, level, count);
     body.append(tr);
   }
-  // Size the two boxes to this page's own content, so every row matches within a
-  // page while a page with shorter effects is not padded out to the longest one
-  // anywhere.
-  const widest = (selector, size) => {
+  // Size the boxes to this page's own content, so every row matches within a page
+  // while a page with shorter effects is not padded out to the longest one
+  // anywhere. The probe lives on the body, not in the table: an inline span inside
+  // a table row measures nothing.
+  const widest = (texts, size) => {
     const probe = document.createElement("span");
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
     probe.style.font = size;
-    body.append(probe);
+    document.body.append(probe);
     let out = 0;
-    for (const node of body.querySelectorAll(selector)) {
-      for (const option of node.options) {
-        probe.textContent = option.textContent;
-        out = Math.max(out, probe.getBoundingClientRect().width);
-      }
+    for (const text of texts) {
+      probe.textContent = text;
+      out = Math.max(out, probe.getBoundingClientRect().width);
     }
     probe.remove();
     return out;
   };
-  const opSize = getComputedStyle(document.body).font;
-  body.style.setProperty("--op-w", Math.ceil(widest("select.op", opSize) + 18) + "px");
-  const targetSize = getComputedStyle(body.querySelector("select.target")).font;
-  body.style.setProperty("--target-w", Math.ceil(widest("select.target", targetSize) + 26) + "px");
+  // Both dropdowns are lists now, so both measure from their option children.
+  const opLabels = [...body.querySelectorAll(".menu .op .option")].map((node) => node.textContent);
+  const targetLabels = [...body.querySelectorAll(".menu .target + .options .option")].map((node) => node.textContent);
+  // The comparator never measures below its floor, or the box would squash; the
+  // floor and the measurement have to agree or the two row states drift apart.
+  const opW = Math.max(74, Math.ceil(widest(opLabels, getComputedStyle(document.body).font) + 18));
+  body.style.setProperty("--op-w", opW + "px");
+  const targetSize = getComputedStyle(body.querySelector(".menu .target")).font;
+  body.style.setProperty("--target-w", Math.ceil(widest(targetLabels, targetSize) + 30) + "px");
 }
 
 function paintPresets() {
@@ -406,7 +603,11 @@ function wireAllow(id, kind) {
   $(id + "Down").addEventListener("click", () => step(-1));
   $(id + "Up").addEventListener("click", () => step(1));
   input.addEventListener("input", () => {
+    // Typing is held to the same range the arrows walk.
+    const top = Catalog.ENTRIES;
     if (input.value !== "" && Number(input.value) < 0) input.value = "0";
+    if (input.value !== "" && Number(input.value) > top) input.value = String(top);
+    paintStepperLimits();
     later({ op: "allow", kind, value: input.value });
   });
 }
@@ -414,15 +615,16 @@ function wireAllow(id, kind) {
 function wirePick() {
   const input = $("pick");
   const step = (delta) => {
-    input.value = String(Math.min(5, Math.max(1, Number(input.value) + delta)));
+    input.value = String(Math.min(Catalog.PICK, Math.max(1, Number(input.value) + delta)));
     input.dispatchEvent(new Event("input"));
   };
   $("pickDown").addEventListener("click", () => step(-1));
   $("pickUp").addEventListener("click", () => step(1));
   input.addEventListener("input", () => {
     const n = Number(input.value);
-    if (input.value !== "" && n > 5) input.value = "5";
+    if (input.value !== "" && n > Catalog.PICK) input.value = String(Catalog.PICK);
     if (input.value !== "" && n < 1) input.value = "1";
+    paintStepperLimits();
     act({ op: "pick", pick: input.value }, "results");
   });
 }

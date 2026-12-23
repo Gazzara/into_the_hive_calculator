@@ -123,6 +123,9 @@ function icon(name) {
   const paths = {
     minus: ["M4 8h8"],
     plus: ["M8 4v8M4 8h8"],
+    // Chevrons for stepping through a list, which read as left and right.
+    prev: ["M10 4L6 8l4 4"],
+    next: ["M6 4l4 4-4 4"],
     clear: ["M8 1a7 7 0 0 1 0 14a7 7 0 0 1 0-14", "M5 5l6 6M11 5l-6 6"],
     grip: ["M6 4.5h.01M10 4.5h.01M6 8h.01M10 8h.01M6 11.5h.01M10 11.5h.01"],
     spanner: ["M10.9 2.2a3.4 3.4 0 0 0-4.2 4.2l-4.4 4.4a1.2 1.2 0 0 0 0 1.7l1.2 1.2a1.2 1.2 0 0 0 1.7 0l4.4-4.4a3.4 3.4 0 0 0 4.2-4.2l-2 2-1.7-.4-.4-1.7z"]

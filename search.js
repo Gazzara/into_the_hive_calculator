@@ -71,6 +71,7 @@ var Search = (function () {
     return [short, unwanted, overflow, disc];
   }
 
+  // Only a slot naming a bonus this variant knows takes part.
   function knownOf(variant, aug) {
     var out = [];
     for (var i = 0; i < aug.bonuses.length; i++) {

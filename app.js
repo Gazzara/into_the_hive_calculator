@@ -11,6 +11,7 @@ function paint() {
   showSub(view.ui.sub);
   paintPresets();
   paintBonusPicker();
+  paintStepperLimits();
   paintAugments();
   paintAugmentStats();
   paintResults();
