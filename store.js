@@ -22,10 +22,12 @@ var Store = (function () {
   }
 
   // A target this bonus can actually take: No, Any, or a rung of its ladder. Zero
-  // is never an amount, so it reads as the bonus being ruled out.
+  // is never an amount, so it reads as the bonus being ruled out. A missing target
+  // reads as No, which is where a fresh calculator starts.
   function cleanTarget(value, bonus) {
     var text = typeof value === "string" ? value.trim() : "";
     if (text === "no" || text === "any") return text;
+    if (!text) return "no";
     var op = Catalog.targetOp(text);
     if (op === null) return "any";
     var amount = Number(Catalog.targetAmount(text));
@@ -281,7 +283,7 @@ var Store = (function () {
     ui.allowInclude = fallback.allowInclude;
     ui.allowExclude = fallback.allowExclude;
     ui.allowOverflow = fallback.allowOverflow;
-    variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
+    variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "no"; });
   }
 
   // Allowance kinds the UI can move, keyed by the name the op carries.

@@ -242,7 +242,7 @@ var Catalog = (function () {
     return {
       name: name,
       pick: PICK,
-      allowInclude: allow("allowInclude", 1),
+      allowInclude: allow("allowInclude", 0),
       allowExclude: allow("allowExclude", 0),
       allowOverflow: allow("allowOverflow", 0),
       targets: targets
@@ -284,15 +284,26 @@ var Catalog = (function () {
       { name: "Twin Turret", color: "purple", text: ["Two turrets down"] }
     ], [
       ["Shock Trap", [
-        ["Radius", 50],
-        ["Duration", 90],
-        ["Cooldown", -50]
-      ]],
-      ["Dome Shield", [
-        ["Radius", 50],
+        ["Turret Damage", "no"],
+        ["Turret Fire Rate", "no"],
+        ["Shock Dome", "no"],
+        ["Fire Rounds", "no"],
         ["Duration", 90],
         ["Cooldown", -50],
-        ["Shock Dome", 16]
+        ["Turret Health", "no"],
+        ["Radius", 50],
+        ["Twin Turret", "no"]
+      ]],
+      ["Dome Shield", [
+        ["Turret Damage", "no"],
+        ["Turret Fire Rate", "no"],
+        ["Shock Dome", 16],
+        ["Fire Rounds", "no"],
+        ["Duration", 90],
+        ["Cooldown", -50],
+        ["Turret Health", "no"],
+        ["Radius", 50],
+        ["Twin Turret", "no"]
       ]]
     ]),
     table("throwable", "Throwable", [
@@ -316,7 +327,7 @@ var Catalog = (function () {
         ["Lingering Fire", 4],
         ["Cluster", 5],
         ["Extra Charge", 1]
-      ], { allowOverflow: 1 }],
+      ], { allowOverflow: 0 }],
       ["Cryo Canister", [
         ["Effect Duration", 90],
         ["Recharge", -50],
@@ -334,7 +345,7 @@ var Catalog = (function () {
         ["Lingering Fire", 4],
         ["Cluster", "no"],
         ["Extra Charge", 1]
-      ], { allowOverflow: 1 }]
+      ], { allowOverflow: 0 }]
     ]),
     table("demolition", "Demolition", [
       { name: "Damage", color: "red", values: [10, 20, 30], step: 10, peak: 50, fmt: "+{v}%" },
@@ -389,7 +400,7 @@ var Catalog = (function () {
         ["Seismic Strike", "no"],
         ["Aftershock", 1],
         ["Extra Charge", 1]
-      ], { allowOverflow: 1 }]
+      ], { allowOverflow: 0 }]
     ]),
     table("melee", "Melee", [
       { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
