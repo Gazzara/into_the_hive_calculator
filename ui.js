@@ -5,37 +5,45 @@ let pendingOp;
 let toastTimer;
 
 const $ = (id) => document.getElementById(id);
-const TABS = ["augments", "calculator"];
-const SUBS = ["inventory", "stats"];
+const TABS = Catalog.VARIANTS.map((row) => row.id);
+const SUBS = Store.SUBS;
 
-// One bonus at a level, drawn as a chip: the name in the bonus's own color and
-// the level in its quality color. A bonus without a level is just the name.
-// `bare` drops the level, for the columns that report what a set totals rather
-// than what each augment holds.
-function bonusName(parent, bonus, bare) {
+// The variant whose settings and inventory are on screen.
+function currentVariant() {
+  return Catalog.variant(view.ui.variant);
+}
+
+// One bonus as a chip: name in its color, level in its quality color. `bare`
+// drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
+function bonusName(parent, bonus, bare, mark) {
   const known = view.ui.targets.find((row) => row.name === bonus.name);
+  // A merged row reads with both names, e.g. "Storm Edge / Chain Lightning".
+  const label = (known && known.label) || bonus.name;
   const span = document.createElement("span");
   span.className = "fx-" + (known ? known.color : "");
+  if (mark) span.classList.add("mark-" + mark);
   if (!bonus.level || bare) {
-    span.textContent = bonus.name;
+    span.textContent = label;
     parent.append(span);
     return;
   }
   span.classList.add("chip");
   span.dataset.q = String(Catalog.quality(bonus.level));
-  span.append(document.createTextNode(bonus.name + " "));
+  span.append(document.createTextNode(label + " "));
   const level = document.createElement("i");
   level.textContent = Catalog.roman(bonus.level);
   span.append(level);
   parent.append(span);
-  // How a combined total was reached: the levels that built it and, when the
-  // ceiling cut one short, how much was left over. A level entirely above the
-  // ceiling is simply wasted, so it gets no remark of its own.
+  // How a combined total was reached, and any leftover the cap cut off. The
+  // leftover arrives as an amount, so it is shown at the level that carries it.
   const notes = [];
   if (bonus.parts && bonus.parts.length > 1) {
     notes.push(bonus.parts.map((n) => Catalog.roman(n)).join("+"));
   }
-  if (bonus.partial > 0) notes.push(Catalog.roman(bonus.partial) + " wasted");
+  if (bonus.partial > 0) {
+    const wasted = currentVariant().levelAt(bonus.name, bonus.partial);
+    notes.push(Catalog.roman(wasted) + " wasted");
+  }
   if (notes.length) {
     const remark = document.createElement("span");
     remark.className = "parts";
@@ -44,15 +52,14 @@ function bonusName(parent, bonus, bare) {
   }
 }
 
-function items(parent, list, bare) {
+function items(parent, list, bare, marks) {
   list.forEach((bonus, i) => {
     if (i) parent.append(document.createTextNode(", "));
-    bonusName(parent, bonus, bare);
+    bonusName(parent, bonus, bare, marks && marks.get(bonus.name));
   });
 }
 
-// The same bonuses, one per line, so each line reads across from the effect
-// beside it.
+// The same bonuses, one per line.
 function bonusLines(parent, list) {
   for (const bonus of list) {
     const line = document.createElement("div");
@@ -62,22 +69,17 @@ function bonusLines(parent, list) {
   }
 }
 
-// One effect entry: the bonus name and what it is worth. A shortfall is not held,
-// so it is named but not priced, which would claim a bonus the set lacks.
+// One effect entry: the bonus name and what it is worth. A shortfall is named
+// but not priced, since the set does not hold it.
 function effectEntry(line, bonus, sign, held) {
-  const text = held ? Catalog.effect(bonus.name, bonus.level) : "";
+  const text = held ? currentVariant().effect(bonus.name, bonus.level) : "";
   if (sign) line.append(document.createTextNode(sign + " "));
-  // A held bonus leaves the level out, because the column beside it shows it; a
-  // shortfall has no effect to carry, so it keeps the level saying how much is
-  // missing.
   bonusName(line, bonus, held);
   if (text) line.append(document.createTextNode(" " + text));
   return !!text || !!sign;
 }
 
-// The effects of a list of bonuses, one line per entry so each line reads across
-// from the bonus beside it. A shortfall holds nothing to price, so it keeps its
-// place as an empty line rather than pulling everything below it out of step.
+// One line per entry, so each lines up with the bonus beside it.
 function effects(parent, list, signed) {
   for (const item of list) {
     const bonus = signed ? item.bonus : item;
@@ -90,16 +92,13 @@ function effects(parent, list, signed) {
   }
 }
 
-// The signed totals: every bonus that is not answering a target, with the sign
-// saying whether it is a surplus or a shortfall. A bonus sits on exactly one row,
-// so no name appears twice. The list is returned so the effects column can
-// restate the same entries in the same order, and it is drawn in the catalog's
-// own order so a column of sets reads down the same bonus in the same place.
+// Every surplus and shortfall in catalog order. Returned so the effects column
+// can restate it in the same order.
 function totals(parent, row) {
   const parts = [];
   for (const bonus of row.plus) parts.push({ bonus, sign: "+", kind: "plus" });
   for (const bonus of row.minus) parts.push({ bonus, sign: "\u2212", kind: "minus" });
-  parts.sort((a, b) => Catalog.ORDER[a.bonus.name] - Catalog.ORDER[b.bonus.name]);
+  parts.sort((a, b) => currentVariant().order[a.bonus.name] - currentVariant().order[b.bonus.name]);
   for (const part of parts) {
     const entry = document.createElement("div");
     entry.className = "entry";
@@ -126,6 +125,9 @@ function icon(name) {
   const paths = {
     minus: ["M4 8h8"],
     plus: ["M8 4v8M4 8h8"],
+    // Chevrons for stepping through a list, which read as left and right.
+    prev: ["M10 4L6 8l4 4"],
+    next: ["M6 4l4 4-4 4"],
     clear: ["M8 1a7 7 0 0 1 0 14a7 7 0 0 1 0-14", "M5 5l6 6M11 5l-6 6"],
     grip: ["M6 4.5h.01M10 4.5h.01M6 8h.01M10 8h.01M6 11.5h.01M10 11.5h.01"],
     spanner: ["M10.9 2.2a3.4 3.4 0 0 0-4.2 4.2l-4.4 4.4a1.2 1.2 0 0 0 0 1.7l1.2 1.2a1.2 1.2 0 0 0 1.7 0l4.4-4.4a3.4 3.4 0 0 0 4.2-4.2l-2 2-1.7-.4-.4-1.7z"]
@@ -173,17 +175,16 @@ function notify(text, isError) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
 
+// The top row picks the variant; the panes follow it, so a tab only marks itself.
 function showTab(name) {
-  if (!TABS.includes(name)) name = "augments";
+  if (!TABS.includes(name)) name = TABS[0];
   for (const tab of TABS) {
     const label = tab[0].toUpperCase() + tab.slice(1);
-    $("tab-" + tab).hidden = tab !== name;
     $("tabBtn" + label).setAttribute("aria-selected", tab === name ? "true" : "false");
   }
 }
 
-// The Augments tab holds two panes behind a second row of tabs, named the same
-// way as the top-level tabs so one id convention covers both rows.
+// The second row is shared by every variant.
 function showSub(name) {
   if (!SUBS.includes(name)) name = "inventory";
   for (const sub of SUBS) {
@@ -193,9 +194,7 @@ function showSub(name) {
   }
 }
 
-// A reference to a control elsewhere on the page, drawn as a link that takes the
-// user there. Text that talks about a tab or a button is more useful when it can
-// be followed, so it is a link rather than a name in quotes.
+// A link to a control elsewhere on the page.
 function goTo(parent, label, target) {
   const link = document.createElement("a");
   link.href = "#";
@@ -208,9 +207,8 @@ function goTo(parent, label, target) {
   parent.append(link);
 }
 
-// A change that arrives with every keystroke waits for a pause, so typing a note
-// costs one save rather than one per letter. The op is remembered as well as
-// timed, because another action has to flush it first or lose the last keystrokes.
+// Typing waits for a pause, so a note costs one save rather than one per letter.
+// The pending op is held so another action can flush it first.
 function later(op) {
   $("status").textContent = "Saving\u2026";
   clearTimeout(saveTimer);
@@ -226,9 +224,7 @@ function act(op, part) {
   clearTimeout(saveTimer);
   const held = pendingOp;
   pendingOp = undefined;
-  // The waiting change is applied first, so an action never undoes typing that was
-  // not saved yet. That also means the page must be redrawn even when the new
-  // action alone would not need it, so a flush promotes a silent action.
+  // Apply the waiting change first, so an action never undoes unsaved typing.
   if (held) {
     Store.apply(held);
     if (part === "none") part = "results";
@@ -249,20 +245,17 @@ function act(op, part) {
 const SORTABLE = ["augmentStatsTable", "resultsTable"];
 const sortState = {};
 
-// Tables whose rows are all in the DOM at once. The results table is not one of
-// them: it renders a page at a time and sorts its full data set before slicing,
-// so sorting it by its DOM rows would only reorder the visible page.
+// Tables that render every row at once. The results table does not: it sorts its
+// full data set before slicing a page.
 const IN_PLACE_SORTS = ["augmentStatsTable"];
 
 function sortValue(td) {
-  // A cell may carry its own sort key, for columns whose text is a composite of
-  // several values. The key is a list of numbers that compares element by
-  // element, so sets holding the same bonuses land next to each other.
+  // A cell may carry its own sort key as a list of numbers.
   if (td.dataset.sort) {
     try {
       return { seq: JSON.parse(td.dataset.sort) };
     } catch (err) {
-      // Fall through to the text, so a bad key cannot break sorting.
+      // Fall through to the text.
     }
   }
   const text = (td.textContent || "").trim();
@@ -313,9 +306,8 @@ function paintSortMarks(table) {
   });
 }
 
-// Sort a list of rows by the table's active column, leaving the input alone.
-// Rows fall back to the order they were given in whenever the column ties, so
-// the ranking the search produced survives as the tie-break.
+// Sort a list of rows by the active column. Ties keep the given order, which is
+// the search ranking.
 function sortRows(table, rows) {
   const state = sortState[table.id];
   const original = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);
@@ -331,8 +323,7 @@ function sortRows(table, rows) {
   });
 }
 
-// Sort a whole table in place. Only used for tables that render every row, so
-// the sort sees the full set rather than whatever page happens to be showing.
+// Sort a whole table in place; only for tables that render every row.
 function applySort(table) {
   if (!table || !table.tHead || !table.tBodies[0]) return;
   paintSortMarks(table);

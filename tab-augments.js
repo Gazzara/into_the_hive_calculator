@@ -1,22 +1,34 @@
 // Augment inventory and the per-bonus tally.
 let dragFrom = null;
 
-// A select of every bonus, colored to match the bonus it holds. The empty first
-// option is the blank slot, and the select itself stays plain while it is blank.
+// A select of every bonus; the empty first option is the blank slot. Melee pools
+// the weapon's traits too, but a shared trait is one row here as it is there.
+// `value` may be another kind's spelling of a row, e.g. Fire Rate for Swing Speed.
 function bonusSelect(value) {
   const sel = document.createElement("select");
   sel.className = "fx";
   sel.append(document.createElement("option"));
   for (const bonus of view.ui.targets) {
     const opt = document.createElement("option");
+    // The value stays the row's own name; only what it reads is the label, so a
+    // second name for the same effect shows beside the first.
     opt.value = bonus.name;
-    opt.textContent = bonus.name;
+    opt.textContent = bonus.label || bonus.name;
     opt.className = "fx-" + bonus.color;
     sel.append(opt);
   }
-  sel.value = value;
+  sel.value = aliasRow(value);
   paintSelectColor(sel);
   return sel;
+}
+
+// The row a stored name lands on. A weapon augment counted on melee keeps its own
+// spelling, so Fire Rate is read as the Swing Speed row it counts towards.
+function aliasRow(name) {
+  if (!name) return "";
+  const variant = currentVariant();
+  const alias = variant.aliases && variant.aliases[name];
+  return alias || name;
 }
 
 function paintSelectColor(sel) {
@@ -24,9 +36,7 @@ function paintSelectColor(sel) {
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
-// One bonus entry on an augment row: the bonus and the level it is held at,
-// joined into a single control. The level steps aside while the entry is blank,
-// the same way the comparator does on the target picker.
+// One bonus entry on an augment row: the bonus and its level as one control.
 function slotPicker(aug, i, slot, held) {
   const group = document.createElement("span");
   group.className = "joined slot";
@@ -36,13 +46,11 @@ function slotPicker(aug, i, slot, held) {
   level.className = "level";
   level.setAttribute("aria-label", "Level for augment " + (i + 1) + ", bonus entry " + (slot + 1));
 
-  // Kept here rather than read back from the DOM, so changing the bonus can
-  // carry the level over when the new one rolls that high.
+  // Kept here so changing the bonus can carry the level over.
   let current = held ? held.level : 0;
 
-  // The levels this bonus rolls.
   const paint = () => {
-    const top = Catalog.TOPS[sel.value] || 0;
+    const top = currentVariant().tops[sel.value] || 0;
     level.innerHTML = "";
     for (let n = 1; n <= top; n++) {
       const opt = document.createElement("option");
@@ -54,8 +62,8 @@ function slotPicker(aug, i, slot, held) {
     current = Math.min(current, top) || top;
     level.value = String(current);
     level.disabled = !top;
-    level.title = top ? Catalog.effect(sel.value, current) : "";
-    // The whole pair takes the level's quality, not just the numeral.
+    level.title = top ? currentVariant().effect(sel.value, current) : "";
+    // The whole pair takes the level's quality.
     if (top) {
       group.dataset.q = String(Catalog.quality(current));
       level.dataset.q = String(Catalog.quality(current));
@@ -73,7 +81,7 @@ function slotPicker(aug, i, slot, held) {
   });
   level.addEventListener("change", () => {
     current = Number(level.value);
-    level.title = Catalog.effect(sel.value, current);
+    level.title = currentVariant().effect(sel.value, current);
     level.dataset.q = String(Catalog.quality(current));
     group.dataset.q = String(Catalog.quality(current));
     act({ op: "aug", i, field: "level", slot, level: current }, "results");
@@ -87,11 +95,15 @@ function slotPicker(aug, i, slot, held) {
 function paintAugments() {
   const body = $("augments");
   body.innerHTML = "";
-  // The whole list is drawn at once: rows are dragged to reorder them, and a row
-  // cannot be dragged to a page that is not on screen.
+  // Only this variant's own augments are listed, numbered from 1 like every other
+  // tab. A pooled kind's augments feed the calculator from their own tab, and are
+  // labelled with a prefix there so the two can never be confused.
   view.data.augments.forEach((aug, i) => {
+    // A gap above each row, revealing an insert button on hover.
+    body.append(insertRow(i));
+
     const tr = document.createElement("tr");
-    if (aug.excluded) tr.className = "off";
+    tr.className = aug.excluded ? "aug off" : "aug";
 
     const grip = document.createElement("td");
     grip.className = "grip";
@@ -106,6 +118,7 @@ function paintAugments() {
     });
 
     const excludeCell = document.createElement("td");
+    excludeCell.className = "exclude";
     const exclude = document.createElement("input");
     exclude.type = "checkbox";
     exclude.className = "exclude";
@@ -159,6 +172,31 @@ function paintAugments() {
 
     body.append(tr);
   });
+  // A final gap adds the last row, the same way the Add Augment button does.
+  body.append(insertRow(view.data.augments.length));
+}
+
+// The strip between two augment rows. It has no height of its own; the gap
+// between rows is what opens on hover.
+function insertRow(at) {
+  const tr = document.createElement("tr");
+  tr.className = "insert";
+  const td = document.createElement("td");
+  td.colSpan = 7;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "insertRow";
+  button.setAttribute("aria-label", "Add augment at position " + (at + 1));
+  button.append(icon("plus"));
+  button.addEventListener("click", () => {
+    act({ op: "add", at }, "all");
+    const rows = $("augments").querySelectorAll("tr.aug");
+    const added = rows[at];
+    if (added) added.querySelector("select.fx").focus();
+  });
+  td.append(button);
+  tr.append(td);
+  return tr;
 }
 
 // Every distinct combination of bonus levels, with the augment numbers holding it.
@@ -215,10 +253,17 @@ function paintAugmentStats() {
 function wireAugments() {
   $("addAugment").addEventListener("click", () => {
     act({ op: "add" }, "all");
-    const rows = $("augments").rows;
-    if (rows.length) {
-      const box = rows[rows.length - 1].querySelector("select.fx");
-      if (box) box.focus();
+    // Scroll the block's bottom into view, so the new row and the button below
+    // it both land on screen under the sticky header.
+    const rows = $("augments").querySelectorAll("tr.aug");
+    const added = rows[rows.length - 1];
+    if (!added) return;
+    const block = added.closest(".block");
+    if (block) {
+      const box = block.getBoundingClientRect();
+      window.scrollBy({ top: box.bottom - window.innerHeight + 12, behavior: "smooth" });
     }
+    const box = added.querySelector("select.fx");
+    if (box) box.focus({ preventScroll: true });
   });
 }

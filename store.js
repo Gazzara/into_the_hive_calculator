@@ -3,9 +3,15 @@ var Store = (function () {
 
   var KEY = "into-the-hive";
   var FORMAT = "into-the-hive-config";
-  var BONUSES = Catalog.BONUSES;
+  var BUILD = "into-the-hive-build";
   var SLOTS = Catalog.SLOTS;
+  var PICK = Catalog.PICK;
+  var ENTRIES = Catalog.ENTRIES;
   var PAGE = 50;   // result rows per page
+  var SUBS = ["inventory", "stats", "calculator"];
+  // How a pooled kind's augments are labelled here, so a weapon augment counted on
+  // the melee tab reads as W3 rather than as one of the melee's own rows.
+  var PREFIXES = { weapon: "W" };
   var state = null;
   var cache = { results: null, stale: false, page: 0 };
 
@@ -16,26 +22,30 @@ var Store = (function () {
   }
 
   function cleanAllow(value) {
-    return cleanInt(value, 0, 0, Infinity);
+    return cleanInt(value, 0, 0, ENTRIES);
   }
 
-  // Whatever a save or an import held, boiled down to a target this bonus can
-  // actually take. Anything in an older shape has already been rewritten by
-  // Migrate, so a value that is still unrecognised here is simply not a target.
-  function cleanTarget(value, max) {
-    var allowed = Catalog.targetOptions(max);
-    if (typeof value === "string" && allowed.indexOf(value) >= 0) return value;
-    return "any";
+  // A target this bonus can actually take: No, Any, or a rung of its ladder. Zero
+  // is never an amount, so it reads as the bonus being ruled out. A missing target
+  // reads as Any, which is where a fresh calculator starts.
+  function cleanTarget(value, bonus) {
+    var text = typeof value === "string" ? value.trim() : "";
+    if (text === "no" || text === "any") return text;
+    if (!text) return "any";
+    var op = Catalog.targetOp(text);
+    if (op === null) return "any";
+    var amount = Number(Catalog.targetAmount(text));
+    if (!isFinite(amount) || amount <= 0) return op === ">=" ? "any" : "no";
+    var rung = Catalog.nearestAmount(bonus, Math.min(amount, bonus.maxAmount));
+    return op + rung;
   }
 
-  function cleanAugments(rows) {
+  function cleanAugments(variant, rows) {
     var out = [];
     (rows || []).forEach(function (aug) {
-      // Older shapes are rewritten by Migrate before this runs, so a slot here
-      // is always either blank or a name and level already.
       var held = aug.bonuses || [];
       var bonuses = held.map(function (slot) {
-        return slot ? Catalog.slot(slot.name, slot.level) : null;
+        return slot ? variant.slot(slot.name, slot.level) : null;
       }).slice(0, SLOTS);
       while (bonuses.length < SLOTS) bonuses.push(null);
       out.push({
@@ -47,7 +57,10 @@ var Store = (function () {
     return out;
   }
 
-  function cleanPresets(raw) {
+  // Only an absent value seeds the defaults; an empty list is a choice, so a user
+  // who deleted every preset keeps them deleted.
+  function cleanPresets(variant, raw) {
+    if (raw === undefined || raw === null) return JSON.parse(JSON.stringify(variant.presets));
     if (!Array.isArray(raw)) return [];
     var out = [];
     var seen = {};
@@ -59,14 +72,14 @@ var Store = (function () {
       var targets = item.targets && typeof item.targets === "object" ? item.targets : {};
       var shot = {
         name: name,
-        pick: cleanInt(item.pick, 1, 1, 5),
+        pick: cleanInt(item.pick, 1, 1, PICK),
         allowInclude: cleanAllow(item.allowInclude),
         allowExclude: cleanAllow(item.allowExclude),
         allowOverflow: cleanAllow(item.allowOverflow),
         targets: {}
       };
-      BONUSES.forEach(function (bonus) {
-        shot.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
+      variant.bonuses.forEach(function (bonus) {
+        shot.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus);
       });
       out.push(shot);
     });
@@ -76,12 +89,37 @@ var Store = (function () {
   // The settings a fresh start and the Reset button both land on.
   function defaults() {
     return {
-      pick: 3,
+      pick: PICK,
       autoCalc: true,
       ignoreExcludes: false,
       allowInclude: 1,
       allowExclude: 0,
       allowOverflow: 0
+    };
+  }
+
+  // Each variant keeps its own pick, allowances, targets, and presets.
+  function cleanVariant(variant, raw) {
+    var ui = raw && raw.ui && typeof raw.ui === "object" ? raw.ui : {};
+    var data = raw && raw.data && typeof raw.data === "object" ? raw.data : {};
+    var targets = ui.targets && typeof ui.targets === "object" ? ui.targets : {};
+    var fallback = defaults();
+    var loaded = {
+      pick: cleanInt(ui.pick, fallback.pick, 1, PICK),
+      autoCalc: ui.autoCalc === undefined ? fallback.autoCalc : !!ui.autoCalc,
+      ignoreExcludes: !!ui.ignoreExcludes,
+      allowInclude: ui.allowInclude === undefined ? fallback.allowInclude : cleanAllow(ui.allowInclude),
+      allowExclude: ui.allowExclude === undefined ? fallback.allowExclude : cleanAllow(ui.allowExclude),
+      allowOverflow: ui.allowOverflow === undefined ? fallback.allowOverflow : cleanAllow(ui.allowOverflow),
+      targets: {},
+      presets: cleanPresets(variant, ui.presets)
+    };
+    variant.bonuses.forEach(function (bonus) {
+      loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus);
+    });
+    return {
+      ui: loaded,
+      data: { augments: Array.isArray(data.augments) ? cleanAugments(variant, data.augments) : [] }
     };
   }
 
@@ -95,35 +133,23 @@ var Store = (function () {
     return clean(Migrate.config(raw));
   }
 
-  // Whatever was saved or imported, filled out so a partial or malformed file
-  // still yields a usable state.
+  // A partial or malformed file still yields a usable state.
   function clean(raw) {
     var ui = raw && raw.ui && typeof raw.ui === "object" ? raw.ui : {};
     var data = raw && raw.data && typeof raw.data === "object" ? raw.data : {};
-    var targets = ui.targets && typeof ui.targets === "object" ? ui.targets : {};
-    var fallback = defaults();
-    var loaded = {
-      tab: ui.tab === "calculator" || ui.tab === "augments" ? ui.tab : "augments",
-      sub: ui.sub === "stats" ? "stats" : "inventory",
-      pick: cleanInt(ui.pick, fallback.pick, 1, 5),
-      autoCalc: ui.autoCalc === undefined ? fallback.autoCalc : !!ui.autoCalc,
-      ignoreExcludes: !!ui.ignoreExcludes,
-      allowInclude: ui.allowInclude === undefined ? fallback.allowInclude : cleanAllow(ui.allowInclude),
-      allowExclude: ui.allowExclude === undefined ? fallback.allowExclude : cleanAllow(ui.allowExclude),
-      allowOverflow: ui.allowOverflow === undefined ? fallback.allowOverflow : cleanAllow(ui.allowOverflow),
-      targets: {},
-      presets: cleanPresets(ui.presets)
-    };
-    BONUSES.forEach(function (bonus) {
-      loaded.targets[bonus.name] = cleanTarget(targets[bonus.name], bonus.max);
-    });
-    return {
-      // Stamped so the next load can tell this file is already in the current
-      // shape, rather than having to guess from the data.
+    var variants = data.variants && typeof data.variants === "object" ? data.variants : {};
+    var out = {
       version: Migrate.VERSION,
-      ui: loaded,
-      data: { augments: Array.isArray(data.augments) ? cleanAugments(data.augments) : [] }
+      ui: {
+        sub: SUBS.indexOf(ui.sub) >= 0 ? ui.sub : "inventory",
+        variant: Catalog.variantId(ui.variant)
+      },
+      data: { variants: {} }
     };
+    Catalog.VARIANTS.forEach(function (variant) {
+      out.data.variants[variant.id] = cleanVariant(variant, variants[variant.id]);
+    });
+    return out;
   }
 
   function save() {
@@ -135,29 +161,34 @@ var Store = (function () {
     }
   }
 
-  // Everything the user configured, in a form that can move between machines:
-  // targets, allowances, presets, and the augment inventory. The active tab is
-  // left out because it is not configuration.
+  // Everything configurable, for moving between machines. The active tab is left
+  // out since it is not configuration. Compact, so the text fits in one line.
   function exportJSON() {
+    var variants = {};
+    Catalog.VARIANTS.forEach(function (variant) {
+      var held = state.data.variants[variant.id];
+      variants[variant.id] = {
+        ui: {
+          pick: held.ui.pick,
+          autoCalc: held.ui.autoCalc,
+          ignoreExcludes: held.ui.ignoreExcludes,
+          allowInclude: held.ui.allowInclude,
+          allowExclude: held.ui.allowExclude,
+          allowOverflow: held.ui.allowOverflow,
+          targets: held.ui.targets,
+          presets: held.ui.presets
+        },
+        data: { augments: held.data.augments }
+      };
+    });
     return JSON.stringify({
       format: FORMAT,
       version: Migrate.VERSION,
-      ui: {
-        pick: state.ui.pick,
-        autoCalc: state.ui.autoCalc,
-        ignoreExcludes: state.ui.ignoreExcludes,
-        allowInclude: state.ui.allowInclude,
-        allowExclude: state.ui.allowExclude,
-        allowOverflow: state.ui.allowOverflow,
-        targets: state.ui.targets,
-        presets: state.ui.presets
-      },
-      data: { augments: state.data.augments }
-    }, null, 2) + "\n";
+      data: { variants: variants }
+    });
   }
 
-  // Replaces the current configuration with one read from a file. The tab in
-  // view is kept, so importing from either tab does not move the user.
+  // Importing keeps the pane and variant in view, since those are not config.
   function importJSON(text) {
     var raw;
     try {
@@ -168,47 +199,129 @@ var Store = (function () {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     if (raw.format !== undefined && raw.format !== FORMAT) return false;
     if (!raw.ui && !raw.data) return false;
-    // The tab in view is not part of a configuration, so importing leaves the user
-    // on the pane they were already looking at.
-    var tab = state.ui.tab;
     var sub = state.ui.sub;
-    // Migrated before it is cleaned, so an import from an older export lands in
-    // the same shape as one written today.
+    var variant = state.ui.variant;
     state = clean(Migrate.config(raw));
-    state.ui.tab = tab;
     state.ui.sub = sub;
+    state.ui.variant = variant;
     refresh(true);
     return save();
   }
 
-  function view() {
-    var ui = state.ui;
-    var found = cache.results;
-    return {
+  // One build: the calculator inputs for the variant on screen, plus the preset
+  // name it is saved under. The inventory is left out, since a build is shared to
+  // be tried against someone else's augments.
+  function exportBuild(name) {
+    var held = current();
+    var ui = held.ui;
+    return JSON.stringify({
+      format: BUILD,
+      version: Migrate.VERSION,
+      variant: state.ui.variant,
+      name: String(name || ""),
       ui: {
-        tab: ui.tab,
-        sub: ui.sub,
         pick: ui.pick,
         autoCalc: ui.autoCalc,
         ignoreExcludes: ui.ignoreExcludes,
         allowInclude: ui.allowInclude,
         allowExclude: ui.allowExclude,
         allowOverflow: ui.allowOverflow,
-        targets: BONUSES.map(function (bonus) {
+        targets: ui.targets
+      }
+    });
+  }
+
+  // A build lands in the variant it names, so importing one while another variant
+  // is on screen still fills the right inputs. It replaces the whole input state,
+  // the way importing a configuration does: anything the build leaves out falls
+  // back to its default. The inventory and presets are not part of a build, so
+  // they stay as they are. Returns the variant it went to and the preset name it
+  // carried, or false when the text is not a build.
+  function importBuild(text) {
+    var raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (err) {
+      return false;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+    if (raw.format !== BUILD) return false;
+    if (!raw.ui) return false;
+    // An unnamed variant stays where the reader is, rather than jumping to the
+    // first tab on a typo.
+    var id = Catalog.VARIANTS.some(function (row) { return row.id === raw.variant; })
+      ? raw.variant : state.ui.variant;
+    var held = state.data.variants[id];
+    var fresh = cleanVariant(Catalog.variant(id), { ui: raw.ui });
+    fresh.ui.presets = held.ui.presets;
+    held.ui = fresh.ui;
+    state.ui.variant = id;
+    cache.results = null;
+    refresh(true);
+    if (!save()) return false;
+    return { variant: id, name: String(raw.name || "").trim() };
+  }
+
+  function current() {
+    return state.data.variants[state.ui.variant];
+  }
+
+  // A variant that pools another kind's augments feeds them to its search, so a
+  // melee weapon counts the weapon augments without them being retyped. Each kind
+  // numbers from 1 on its own tab, so a pooled augment is labelled with the prefix
+  // of the kind it came from and can never be confused with one of this tab's.
+  function searchFeed(variantId) {
+    var variant = Catalog.variant(variantId);
+    var augments = [];
+    var labels = [];
+    (variant.pool || []).forEach(function (other) {
+      if (other.id === variant.id) return;
+      state.data.variants[other.id].data.augments.forEach(function (aug, i) {
+        augments.push(aug);
+        labels.push(PREFIXES[other.id] + (i + 1));
+      });
+    });
+    state.data.variants[variant.id].data.augments.forEach(function (aug, i) {
+      augments.push(aug);
+      labels.push(String(i + 1));
+    });
+    return { augments: augments, labels: labels };
+  }
+
+  function view() {
+    var held = current();
+    var ui = held.ui;
+    var variant = Catalog.variant(state.ui.variant);
+    var found = cache.results;
+    return {
+      ui: {
+        sub: state.ui.sub,
+        variant: variant.id,
+        pick: ui.pick,
+        autoCalc: ui.autoCalc,
+        ignoreExcludes: ui.ignoreExcludes,
+        allowInclude: ui.allowInclude,
+        allowExclude: ui.allowExclude,
+        allowOverflow: ui.allowOverflow,
+        targets: variant.bonuses.map(function (bonus) {
           return {
             name: bonus.name,
+            label: bonus.label || bonus.name,
             color: bonus.color,
             max: bonus.max,
+            top: bonus.top,
+            amounts: bonus.amounts,
+            text: bonus.text,
+            topAmount: bonus.topAmount,
+            maxAmount: bonus.maxAmount,
             target: ui.targets[bonus.name]
           };
         }),
         presets: ui.presets.map(function (item) { return item.name; })
       },
-      data: { augments: state.data.augments },
+      data: { augments: held.data.augments },
       stale: cache.stale,
       results: found,
-      // The page of results on screen. Only this slice becomes rows, so the table
-      // never grows past a page however many sets matched.
       page: pageOf(found),
       pageSize: PAGE
     };
@@ -222,20 +335,22 @@ var Store = (function () {
     return Math.min(pageCount(found.rows.length, PAGE) - 1, Math.max(0, cache.page));
   }
 
-  // Recompute unless the user turned auto-calculate off, in which case the old
-  // results are only marked out of date until the Calculate button is pressed.
-  // Fresh results always start on the first page, since the old page number
-  // would point into a list that no longer exists.
+  // With auto-calculate off, old results are only marked stale until Calculate is
+  // pressed. Fresh results always start on page one.
   function refresh(calc) {
-    if (calc || state.ui.autoCalc || cache.results === null) {
+    var held = current();
+    if (calc || held.ui.autoCalc || cache.results === null) {
+      var feed = searchFeed(state.ui.variant);
       cache.results = Search.search({
-        pick: state.ui.pick,
-        allowInclude: state.ui.allowInclude,
-        allowExclude: state.ui.allowExclude,
-        allowOverflow: state.ui.allowOverflow,
-        ignoreExcludes: state.ui.ignoreExcludes,
-        targets: state.ui.targets,
-        augments: state.data.augments
+        variant: Catalog.variant(state.ui.variant),
+        pick: held.ui.pick,
+        allowInclude: held.ui.allowInclude,
+        allowExclude: held.ui.allowExclude,
+        allowOverflow: held.ui.allowOverflow,
+        ignoreExcludes: held.ui.ignoreExcludes,
+        targets: held.ui.targets,
+        augments: feed.augments,
+        labels: feed.labels
       });
       cache.stale = false;
       cache.page = 0;
@@ -244,27 +359,29 @@ var Store = (function () {
     }
   }
 
-  function resetTargets(ui) {
+  function resetTargets(variant, ui) {
     var fallback = defaults();
     ui.pick = fallback.pick;
     ui.allowInclude = fallback.allowInclude;
     ui.allowExclude = fallback.allowExclude;
     ui.allowOverflow = fallback.allowOverflow;
-    BONUSES.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
+    variant.bonuses.forEach(function (bonus) { ui.targets[bonus.name] = "any"; });
   }
 
-  // Allowance kinds the UI can move, by the name the op carries.
+  // Allowance kinds the UI can move, keyed by the name the op carries.
   var ALLOWANCES = { include: "allowInclude", exclude: "allowExclude", overflow: "allowOverflow" };
 
   function apply(op) {
-    var ui = state.ui;
-    var data = state.data;
+    var held = current();
+    var ui = held.ui;
+    var data = held.data;
+    var variant = Catalog.variant(state.ui.variant);
     var calc = false;
     var stale = false;
 
     switch (op.op) {
       case "pick":
-        ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
+        ui.pick = cleanInt(op.pick, ui.pick, 1, PICK);
         stale = true;
         break;
       case "auto":
@@ -282,10 +399,15 @@ var Store = (function () {
         cache.page = cleanInt(op.page, 0, 0, Infinity);
         break;
       case "tab":
-        if (op.tab === "calculator" || op.tab === "augments") ui.tab = op.tab;
+        // Results belong to the variant they were computed for.
+        if (Catalog.VARIANTS.some(function (row) { return row.id === op.tab; })) {
+          state.ui.variant = op.tab;
+          cache.results = null;
+          refresh(false);
+        }
         break;
       case "sub":
-        if (op.sub === "inventory" || op.sub === "stats") ui.sub = op.sub;
+        if (SUBS.indexOf(op.sub) >= 0) state.ui.sub = op.sub;
         break;
       case "allow":
         if (ALLOWANCES[op.kind]) {
@@ -294,7 +416,7 @@ var Store = (function () {
         }
         break;
       case "clear":
-        resetTargets(ui);
+        resetTargets(variant, ui);
         stale = true;
         break;
       case "preset":
@@ -302,17 +424,21 @@ var Store = (function () {
         if (op.action === "load") stale = true;
         break;
       case "target":
-        if (Catalog.CAPS[op.name] !== undefined) {
-          ui.targets[op.name] = cleanTarget(op.target, Catalog.CAPS[op.name]);
+        if (variant.caps[op.name] !== undefined) {
+          ui.targets[op.name] = cleanTarget(op.target, variant.byName[op.name]);
           stale = true;
         }
         break;
       case "aug":
-        stale = augment(op, data);
+        stale = augment(variant, op, data);
         break;
       case "add":
-        data.augments.push({ bonuses: [null, null, null], note: "", excluded: false });
-        stale = true;
+        // `at` is the row to insert before; without it the new row goes last.
+        {
+          var at = op.at === undefined ? data.augments.length : cleanInt(op.at, data.augments.length, 0, data.augments.length);
+          data.augments.splice(at, 0, { bonuses: [null, null, null], note: "", excluded: false });
+          stale = true;
+        }
         break;
       case "del":
         if (op.i >= 0 && op.i < data.augments.length) {
@@ -329,9 +455,9 @@ var Store = (function () {
     return save();
   }
 
-  // Returns whether the change can affect a search. A note cannot, so typing one
-  // does not throw away the results that are already on screen.
-  function augment(op, data) {
+  // Whether the change can affect a search. A note cannot, so typing one keeps
+  // the results on screen.
+  function augment(variant, op, data) {
     var aug = data.augments[Number(op.i)];
     if (!aug) return false;
     if (op.field === "excluded") {
@@ -345,14 +471,14 @@ var Store = (function () {
     if (op.field === "bonus") {
       var slot = Number(op.slot);
       if (!(slot >= 0 && slot < SLOTS)) return false;
-      aug.bonuses[slot] = Catalog.slot(op.value, op.level);
+      aug.bonuses[slot] = variant.slot(op.value, op.level);
       return true;
     }
     if (op.field === "level") {
       var at = Number(op.slot);
       var held = aug.bonuses[at];
       if (!held) return false;
-      var next = Catalog.slot(held.name, op.level);
+      var next = variant.slot(held.name, op.level);
       if (!next || next.level === held.level) return false;
       aug.bonuses[at] = next;
       return true;
@@ -377,7 +503,7 @@ var Store = (function () {
     var name = String(op.name || "").trim();
     if (!name) return;
     if (op.action === "save") {
-      if ("pick" in op) ui.pick = cleanInt(op.pick, ui.pick, 1, 5);
+      if ("pick" in op) ui.pick = cleanInt(op.pick, ui.pick, 1, PICK);
       if ("allowInclude" in op) ui.allowInclude = cleanAllow(op.allowInclude);
       if ("allowExclude" in op) ui.allowExclude = cleanAllow(op.allowExclude);
       if ("allowOverflow" in op) ui.allowOverflow = cleanAllow(op.allowOverflow);
@@ -421,10 +547,13 @@ var Store = (function () {
   refresh(false);
 
   return {
+    SUBS: SUBS,
     view: view,
     apply: apply,
     save: save,
     exportJSON: exportJSON,
-    importJSON: importJSON
+    importJSON: importJSON,
+    exportBuild: exportBuild,
+    importBuild: importBuild
   };
 })();
