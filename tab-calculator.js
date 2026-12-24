@@ -473,11 +473,11 @@ function bonusPicker(bonus, levelCell, countCell) {
     // every state. Otherwise the box widens for No and Any, where none shows.
     group.classList.toggle("solo", single);
     group.classList.toggle("wide", !single && !numeric);
-    // The arrows stop at the ends of the same list the dropdown shows.
+    // The arrows stop at the ends of the same list of stops they walk.
     const list = walk();
     const at = list.indexOf(here());
-    down.disabled = at <= 0;
-    up.disabled = at >= list.length - 1;
+    down.disabled = at >= 0 ? at <= 0 : stopFor(-1) === undefined;
+    up.disabled = at >= 0 ? at >= list.length - 1 : stopFor(1) === undefined;
     paintLevel(numeric ? amount : 0);
   };
 
@@ -487,19 +487,35 @@ function bonusPicker(bonus, levelCell, countCell) {
     act({ op: "target", name: bonus.name, target: bonus.target }, "results");
   };
 
-  // Stepping walks the same list the dropdown shows, so the arrows and the list
-  // can never disagree about where No and Any sit.
-  const walk = () => targetChoices(bonus).map((choice) => choice.value);
+  // The arrows stop at the last amount of each group, which is the value just
+  // above a separator in the list, plus the final amount, Any and No.
+  const walk = () => {
+    const choices = targetChoices(bonus);
+    return choices
+      .filter((choice, i) => !choices[i + 1] || choices[i + 1].group !== choice.group)
+      .map((choice) => choice.value);
+  };
   const here = () => {
     const value = Catalog.targetAmount(bonus.target);
     return bonus.target === "no" || bonus.target === "any" ? bonus.target : value;
   };
 
-  const step = (delta) => {
+  // The next stop in the direction asked, or undefined at the end of the list.
+  // A target between two stops, e.g. from a preset, moves to the stop past it.
+  const stopFor = (delta) => {
     const list = walk();
     const at = list.indexOf(here());
-    const next = list[Math.min(list.length - 1, Math.max(0, at + delta))];
-    if (next === here()) return;
+    if (at >= 0) return list[at + delta];
+    const now = Number(here());
+    const amounts = list.filter((value) => value !== "no" && value !== "any");
+    return delta > 0
+      ? amounts.find((value) => Number(value) > now)
+      : amounts.filter((value) => Number(value) < now).pop();
+  };
+
+  const step = (delta) => {
+    const next = stopFor(delta);
+    if (next === undefined || next === here()) return;
     send(next, Catalog.targetOp(bonus.target));
   };
 
