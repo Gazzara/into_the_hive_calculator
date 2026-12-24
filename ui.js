@@ -23,14 +23,39 @@ function fxIcon(name) {
   return img;
 }
 
+// The catalog row a stored name lands on, following an alias such as Fire Rate
+// for Swing Speed, so marks follow the effect rather than the spelling.
+function bonusRow(name) {
+  return currentVariant().rowOf(name);
+}
+
+function bonusKey(name) {
+  const row = bonusRow(name);
+  return row ? row.name : name;
+}
+
+// Color follows the spelling on screen: a weapon augment still named Reload Speed
+// keeps the weapon green, even though melee counts it as blue Special Ability
+// Recharge. A skipped name is colored from the kind that owns it.
+function bonusColor(name) {
+  const variant = currentVariant();
+  if (variant.byName[name]) return variant.byName[name].color;
+  for (const other of variant.pool || []) {
+    if (other.byName && other.byName[name]) return other.byName[name].color;
+  }
+  const row = variant.rowOf(name);
+  return row ? row.color : "";
+}
+
 // One bonus as a chip: sprite, name in its color, level in its quality color.
 // `bare` drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
 function bonusName(parent, bonus, bare, mark) {
-  const known = view.ui.targets.find((row) => row.name === bonus.name);
-  // A merged row reads with both names, e.g. "Storm Edge / Chain Lightning".
-  const label = (known && known.label) || bonus.name;
+  const known = view.ui.targets.find((item) => item.name === bonusKey(bonus.name));
+  // Input targets carry the merged label, e.g. "Swing Speed (Fire Rate)". Result
+  // totals keep the melee name; a pooled augment keeps the name it was stored with.
+  const label = bonus.label || bonus.name;
   const span = document.createElement("span");
-  span.className = "fx-" + (known ? known.color : "");
+  span.className = "fx-" + (bonusColor(bonus.name) || (known && known.color) || "");
   if (mark) span.classList.add("mark-" + mark);
   if (!bonus.level || bare) {
     // Flex, not inline: an inline image sits on the baseline and its height pushes
@@ -75,7 +100,10 @@ function items(parent, list, bare, marks) {
       comma.textContent = ",";
       parent.append(comma);
     }
-    bonusName(parent, bonus, bare, marks && marks.get(bonus.name));
+    // Incompatible entries stay visible, wrapped like an excluded augment's number.
+    if (bonus.skipped) parent.append(document.createTextNode("("));
+    bonusName(parent, bonus, bare, marks && marks.get(bonusKey(bonus.name)));
+    if (bonus.skipped) parent.append(document.createTextNode(")"));
   });
 }
 

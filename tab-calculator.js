@@ -7,8 +7,8 @@ const presetDrafts = {};
 // One number per bonus in canonical order, for sorting a column of combinations.
 function comboKey(row) {
   const key = new Array(currentVariant().bonuses.length).fill(0);
-  for (const bonus of row.wanted) key[currentVariant().order[bonus.name]] += bonus.level;
-  for (const bonus of row.plus) key[currentVariant().order[bonus.name]] += bonus.level;
+  for (const bonus of row.wanted) key[currentVariant().order[bonusKey(bonus.name)]] += bonus.level;
+  for (const bonus of row.plus) key[currentVariant().order[bonusKey(bonus.name)]] += bonus.level;
   return key;
 }
 
@@ -100,11 +100,11 @@ function paintResults() {
     // signed in the totals column but is not an imperfection, so it stays plain.
     const marks = new Map();
     const targeted = (bonus) => {
-      const target = view.ui.targets.find((row) => row.name === bonus.name);
+      const target = view.ui.targets.find((item) => item.name === bonusKey(bonus.name));
       return !!target && target.target !== "any";
     };
-    for (const bonus of row.plus) if (targeted(bonus)) marks.set(bonus.name, "plus");
-    for (const bonus of row.minus) marks.set(bonus.name, "minus");
+    for (const bonus of row.plus) if (targeted(bonus)) marks.set(bonusKey(bonus.name), "plus");
+    for (const bonus of row.minus) marks.set(bonusKey(bonus.name), "minus");
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       line.className = "augline";

@@ -15,7 +15,11 @@ function augMatches(aug, i, query) {
     if (!slot) continue;
     const row = variant.rowOf(slot.name);
     const names = [slot.name];
-    if (row && row.label) names.push(...row.label.split("/").map((part) => part.trim()));
+    if (row) {
+      names.push(row.name);
+      if (row.label) names.push(row.label);
+      if (row.also) names.push(...row.also);
+    }
     for (const name of names) {
       phrases.push(name, name + " " + Catalog.roman(slot.level), name + " " + slot.level);
     }
@@ -54,7 +58,7 @@ function aliasRow(name) {
 }
 
 function paintSelectColor(sel) {
-  const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
+  const hit = view.ui.targets.find((bonus) => bonus.name === bonusKey(sel.value));
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
@@ -279,7 +283,7 @@ function addAugment(at) {
 function paintAugmentStats() {
   const rank = (slot) => {
     if (!slot) return 999;
-    const i = view.ui.targets.findIndex((bonus) => bonus.name === slot.name);
+    const i = view.ui.targets.findIndex((bonus) => bonus.name === bonusKey(slot.name));
     return i >= 0 ? i : 999;
   };
   const groups = new Map();

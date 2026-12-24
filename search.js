@@ -71,14 +71,18 @@ var Search = (function () {
     return [short, unwanted, overflow, disc];
   }
 
-  // Only a slot naming a bonus this variant knows takes part, aliases included.
+  // Every filled slot, aliases included. A name this variant cannot use is still
+  // listed, marked skipped, so the result can show it without counting it.
   function knownOf(variant, aug) {
     var out = [];
     for (var i = 0; i < aug.bonuses.length; i++) {
       var slot = aug.bonuses[i];
-      if (slot && variant.rowOf(slot.name)) {
-        out.push({ name: slot.name, level: slot.level });
-      }
+      if (!slot) continue;
+      out.push({
+        name: slot.name,
+        level: slot.level,
+        skipped: !variant.rowOf(slot.name)
+      });
     }
     return out;
   }

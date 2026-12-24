@@ -126,10 +126,11 @@ var Catalog = (function () {
           }
           if (at >= 0) {
             aliases[row.name] = all[at].name;
-            // A second name for the same effect is shown beside the first, so the
-            // row reads as the one effect it is. The row's own name stays the key.
+            // A second name for the same effect is shown in brackets after the
+            // first, so the row reads as the one effect it is. The row's own name
+            // stays the key.
             if (row.name !== all[at].name) {
-              all[at].label = all[at].name + " / " + row.name;
+              all[at].label = all[at].name + " (" + row.name + ")";
             }
             return;
           }
