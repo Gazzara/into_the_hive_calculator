@@ -592,18 +592,19 @@ td.ids, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #augmentStatsTable th:nth-child(n+3):nth-child(-n+5),
 #augmentStatsTable td:nth-child(n+3):nth-child(-n+5) { width: 9.5rem; }
 #augmentStatsTable th:last-child, #augmentStatsTable td:last-child { width: 3rem; }
-/* Results keep the numeral color but drop the chip fill. */
+/* In the results the chip keeps the shared sizing but drops the fill. */
 #resultsTable .chip {
   background: transparent;
   padding: 0;
-  gap: 0.25em;
   white-space: nowrap;
 }
 /* An entry that fed an imperfect total, tinted where it sits on the augment cell:
-   green for a surplus, red for a shortfall. The text keeps its own color. */
+   green for a surplus, red for a shortfall. The text keeps its own color. It keeps
+   the chip's flex layout, or the sprite would fall back to the text baseline. */
 #resultsTable .mark-plus,
 #resultsTable .mark-minus {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: 0 0.3em;
   border-radius: 3px;
 }
@@ -616,36 +617,97 @@ td.ids, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #resultsTable { width: 100%; }
 #resultsTable td.pieces, #resultsTable td.pieces > div { white-space: nowrap; }
 #resultsTable td.pieces { width: 1%; }
+/* Each augment's number and its bonuses on one centred line. The separator matches
+   its neighbours' line box so its ink lands on the same baseline; it keeps a hair
+   of space on each side so it reads as punctuation rather than a detached mark. */
+#resultsTable td.pieces > div {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  /* Room for the hover box, drawn as a background and border so it cannot move the
+     text when it appears. */
+  padding: 1px 0.4em 1px 0.25em;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  transition: background-color 90ms, border-color 90ms;
+}
+/* A word space between the number and the first bonus. */
+#resultsTable td.pieces .augref { margin-right: 0.35em; }
+#resultsTable td.pieces .comma {
+  line-height: 19.6px;
+  margin: 0 0.3em 0 0.05em;
+}
 /* A rule between the set and its total, drawn on the cell. */
 #resultsTable td.fxcol { box-shadow: inset 1px 0 0 var(--line); padding-left: var(--gap-md); }
 #resultsTable th:nth-child(2) { box-shadow: inset 1px 0 0 var(--line); padding-left: var(--gap-md); }
-/* Both text columns fold between entries, never inside one. */
+/* Both text columns fold between entries, never inside one. min-height, not a
+   fixed height: a chip with a sprite in it is taller than the text. */
 #resultsTable td.fxcol, #resultsTable td.effectcol { white-space: normal; }
 #resultsTable td.fxcol .entry,
 #resultsTable td.effectcol .entry {
   white-space: nowrap;
-  display: block;
-  /* One fixed line height for both columns. */
-  height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 18px;
   line-height: 18px;
 }
 #resultsTable th:nth-child(2), #resultsTable td:nth-child(2) { width: 100%; }
 #resultsTable th:nth-child(3), #resultsTable td:nth-child(3) { width: 1%; }
-/* The effects column sits back behind the names. */
-td.effectcol { color: var(--muted); font-size: 11px; }
+/* The effects column is the answer, so it reads at full strength. */
+td.effectcol { font-size: 11px; }
 /* A shortfall keeps its line height with no effect. */
 td.effectcol .entry.blank::after { content: "\00a0"; }
-/* The plus or minus in the totals row. */
+/* The plus or minus in the totals row. Baseline, so it lines up with the name in
+   the chip beside it rather than with the chip's own box. */
+.fxcol b.plus, .fxcol b.minus {
+  display: inline-block;
+  line-height: 18px;
+}
 .fxcol b.plus { color: #6dca86; }
 .fxcol b.minus { color: #e06a6a; }
 /* How a combined total was reached, e.g. (IV+IV, II wasted). */
-.parts { white-space: nowrap; color: var(--muted); }
+.parts { white-space: nowrap; color: var(--muted); margin-left: 0.3em; }
 .fxcol .picked { font-size: 11px; margin-top: 2px; }
 .fx-red { color: #e06a6a; }
 .fx-orange { color: #e0a15a; }
 .fx-green { color: #6dca86; }
 .fx-blue { color: #7eb6ef; }
 .fx-purple { color: #c58be8; }
+
+/* A bonus sprite: the game's own white art. One file per bonus serves every level. */
+.fxicon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  object-fit: contain;
+}
+/* Flex, not inline: an inline image sits on the baseline and its height pushes the
+   name down the line. */
+.fxline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+  line-height: 18px;
+}
+/* The name column of the target table, one icon per row, a shade larger. */
+td.fxname .fxicon { width: 1.3em; height: 1.3em; }
+/* The sprite over a select's own left edge, text padded clear of it. */
+.joined.slot { position: relative; }
+.joined.slot > .fxicon {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.joined.slot > .fxicon[hidden] { display: none; }
+/* A blank slot keeps the same inset, so picking a bonus does not shift the name. */
+.joined.slot select.fx { padding-left: 26px; }
 select option { background: #101218; color: var(--text); }
 /* The numeral keeps its quality color in the open list too. */
 select option[data-q] { color: var(--q); }
@@ -657,20 +719,24 @@ select option[data-q] { color: var(--q); }
 [data-q="4"] { --q: #dca8ff; --q-bg: #4d2f6b; --q-line: #67418c; }
 [data-q="5"] { --q: #ffdf7a; --q-bg: #6b571a; --q-line: #8a7124; }
 [data-q="6"] { --q: #ff8a8a; --q-bg: #6e2727; --q-line: #8f3434; }
-/* Name and level in one box tinted by quality; no border. */
+/* One chip: sprite, name, numeral. Every place a bonus is named follows this, so a
+   level reads the same everywhere. */
 .chip {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.3em;
+  align-items: center;
+  gap: 0;
   padding: 0 0.35em;
   border-radius: 3px;
   background: var(--q-bg, #242833);
-  line-height: 1.5;
+  line-height: inherit;
+  vertical-align: middle;
 }
+.chip > .fxicon { margin-right: 0.12em; }
 .chip > i {
   font-style: normal;
   font-weight: 700;
   color: var(--q, inherit);
+  margin-left: 0.32em;
 }
 /* A bonus entry on an augment row, split by a seam of panel color. */
 .joined.slot { background: var(--q-bg, #101218); border-radius: 4px; }
@@ -800,15 +866,25 @@ button.clear:hover { color: var(--text); background: transparent; box-shadow: no
   background: #35935a;
   box-shadow: 0 0 0 1px rgba(var(--glow-green), 0.35), 0 0 10px rgba(var(--glow-green), 0.25);
 }
-/* An augment's number in a result; a noted one keeps a faint underline. */
-#resultsTable b.augref { cursor: pointer; border-bottom: 1px dotted transparent; }
-#resultsTable b.augref.noted { border-bottom-color: #4a5163; }
-#resultsTable b.augref:hover,
-#resultsTable b.augref:focus-visible {
-  color: var(--accent);
-  border-bottom-color: currentColor;
-  outline: none;
+/* An augment's number in a result. Fixed width and right-aligned, so two digits do
+   not shove the bonuses out of line. */
+#resultsTable b.augref {
+  display: inline-block;
+  min-width: 1.6em;
+  text-align: right;
 }
+/* The whole augment line is the control, so the pointer covers the name and its
+   bonuses too. A rounded box marks the line under the pointer, which is what makes
+   it read as one clickable item rather than a run of loose text. */
+#resultsTable .augline { cursor: pointer; }
+#resultsTable .augline:hover,
+#resultsTable .augline:focus-visible {
+  background: #232833;
+  border-color: #3f4759;
+}
+#resultsTable .augline:focus-visible { outline: none; }
+#resultsTable .augline:hover b.augref,
+#resultsTable .augline:focus-visible b.augref { color: var(--accent); }
 /* The row a jump landed on, lit briefly. */
 .aug tr.jump td { background: #2a2418; }
 /* On the body, so the panel that scrolls the table cannot clip it. */

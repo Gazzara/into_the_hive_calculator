@@ -107,30 +107,34 @@ function paintResults() {
     for (const bonus of row.minus) marks.set(bonus.name, "minus");
     for (const piece of row.pieces) {
       const line = document.createElement("div");
+      line.className = "augline";
       const id = document.createElement("b");
       id.textContent = piece.excluded ? "(" + piece.label + ")" : piece.label;
-      id.className = "augref" + (piece.note ? " noted" : "");
+      id.className = "augref";
+
+      // The whole line is the target, not just its number: the note tip follows the
+      // pointer anywhere on it, and a click anywhere goes to the inventory row.
       if (piece.note) {
-        id.addEventListener("mouseenter", () => showTip(piece.note, id));
-        id.addEventListener("mouseleave", hideTip);
-        id.addEventListener("focus", () => showTip(piece.note, id));
-        id.addEventListener("blur", hideTip);
+        line.addEventListener("mouseenter", () => showTip(piece.note, line));
+        line.addEventListener("mouseleave", hideTip);
       }
       if (piece.origin && piece.origin.variant) {
-        id.setAttribute("role", "button");
-        id.tabIndex = 0;
+        line.setAttribute("role", "button");
+        line.tabIndex = 0;
         // Spoken, not shown: a native tooltip would double up with the note tip.
-        id.setAttribute("aria-label", "Augment " + piece.label + ", go to its inventory row");
+        line.setAttribute("aria-label", "Augment " + piece.label + ", go to its inventory row");
         const go = () => jumpToAugment(piece.origin.variant, piece.origin.row);
-        id.addEventListener("click", go);
-        id.addEventListener("keydown", (event) => {
+        line.addEventListener("click", go);
+        line.addEventListener("focus", () => { if (piece.note) showTip(piece.note, line); });
+        line.addEventListener("blur", hideTip);
+        line.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             go();
           }
         });
       }
-      line.append(id, document.createTextNode("  "));
+      line.append(id, document.createTextNode(" "));
       items(line, piece.bonuses, false, marks);
       pieces.append(line);
     }
@@ -138,20 +142,17 @@ function paintResults() {
     bonuses.className = "fxcol";
     // Signed rows on top, the levels answering their targets below.
     const signed = document.createElement("div");
-    const parts = totals(signed, row);
+    totals(signed, row);
     const wanted = document.createElement("div");
     wanted.className = "picked";
     bonusLines(wanted, row.wanted);
     bonuses.append(signed, wanted);
-    // The effects column restates the same rows, one line per entry.
+    // The effects column is its own list, not a mirror of the bonuses beside it:
+    // it names what the set ends up with, and a bonus it falls short of has no
+    // effect to report.
     const effectCell = document.createElement("td");
     effectCell.className = "effectcol";
-    const signedEffect = document.createElement("div");
-    effects(signedEffect, parts, true);
-    const wantedEffect = document.createElement("div");
-    wantedEffect.className = "picked";
-    effects(wantedEffect, row.wanted, false);
-    effectCell.append(signedEffect, wantedEffect);
+    effects(effectCell, row);
     // Both columns sort by the totals themselves, not by their text.
     const key = JSON.stringify(comboKey(row));
     bonuses.dataset.sort = key;
@@ -552,6 +553,7 @@ function paintBonusPicker() {
   for (const bonus of view.ui.targets) {
     const tr = document.createElement("tr");
     const name = document.createElement("td");
+    name.className = "fxname";
     bonusName(name, bonus);
     const cell = document.createElement("td");
     const level = document.createElement("td");

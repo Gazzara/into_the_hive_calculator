@@ -249,6 +249,55 @@ var Catalog = (function () {
     };
   }
 
+  // The game's own sprite for each bonus, by file name under icons/. A bonus left
+  // out draws ICON_DEFAULT, which is the game's fallback too.
+  var ICONS = {
+    "Damage": "lightning",
+    "Fire Rate": "fire_rate",
+    "Weak Spot Damage": "target",
+    "Explosive Rounds": "explosion",
+    "Reload Speed": "reload_speed",
+    "Magazine Size": "battery",
+    "Ricochet": "ricochet",
+    "Duration": "shield",
+    "Turret Health": "health",
+    "Effect Duration": "effect_duration",
+    "Recharge": "recharge",
+    "Blast Radius": "target",
+    "Extra Charge": "battery",
+    "Bloodfuel": "health",
+    "Braced": "health",
+    "Shield Siphon": "shield",
+    "Excavation": "target",
+    "Executioner": "lightning",
+    "Overload": "explosion",
+    "Second Awakening": "battery",
+    "Twin Edge": "battery",
+    "Fuel Tank": "battery",
+    "Seismic Strike": "explosion",
+    "Throwable Damage": "lightning",
+    "Turret Damage": "lightning",
+    "Turret Fire Rate": "fire_rate",
+    "Cooldown": "cooldown",
+    "Radius": "target"
+  };
+  var ICON_DEFAULT = "default";
+
+  // Names for one effect, so a single file answers both. Filled from the `also`
+  // lists below, e.g. Fire Rate and Swing Speed.
+  var SAME = [];
+
+  function icon(name) {
+    if (ICONS[name]) return ICONS[name];
+    for (var i = 0; i < SAME.length; i++) {
+      if (SAME[i].indexOf(name) < 0) continue;
+      for (var j = 0; j < SAME[i].length; j++) {
+        if (ICONS[SAME[i][j]]) return ICONS[SAME[i][j]];
+      }
+    }
+    return ICON_DEFAULT;
+  }
+
   var WEAPON = table("weapon", "Weapon", [
     { name: "Damage", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
     { name: "Fire Rate", color: "red", values: [5, 10, 15, 20], step: 5, peak: 40, fmt: "+{v}%" },
@@ -427,6 +476,12 @@ var Catalog = (function () {
 
   var BY_ID = {};
   VARIANTS.forEach(function (row) { BY_ID[row.id] = row; });
+  // A row that answers to another name is one effect, so one sprite serves both.
+  VARIANTS.forEach(function (variant) {
+    variant.own.forEach(function (row) {
+      if (row.also) SAME.push([row.name].concat(row.also));
+    });
+  });
   // Pools are resolved last, so a table can borrow from one declared after it.
   VARIANTS.forEach(function (row) { if (row.pool && row.pool.length) row.open(); });
 
@@ -533,6 +588,7 @@ var Catalog = (function () {
     variant: variant,
     variantId: variantId,
     roman: roman,
+    icon: icon,
     bonusCount: bonusCount,
     entryRange: entryRange,
     quality: quality,

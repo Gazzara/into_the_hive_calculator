@@ -13,8 +13,18 @@ function currentVariant() {
   return Catalog.variant(view.ui.variant);
 }
 
-// One bonus as a chip: name in its color, level in its quality color. `bare`
-// drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
+// A bonus icon: the game's own white sprite. One file per bonus serves every level.
+function fxIcon(name) {
+  const img = document.createElement("img");
+  img.className = "fxicon";
+  img.src = "icons/" + Catalog.icon(name) + ".png";
+  img.alt = "";
+  img.setAttribute("aria-hidden", "true");
+  return img;
+}
+
+// One bonus as a chip: sprite, name in its color, level in its quality color.
+// `bare` drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
 function bonusName(parent, bonus, bare, mark) {
   const known = view.ui.targets.find((row) => row.name === bonus.name);
   // A merged row reads with both names, e.g. "Storm Edge / Chain Lightning".
@@ -23,13 +33,16 @@ function bonusName(parent, bonus, bare, mark) {
   span.className = "fx-" + (known ? known.color : "");
   if (mark) span.classList.add("mark-" + mark);
   if (!bonus.level || bare) {
-    span.textContent = label;
+    // Flex, not inline: an inline image sits on the baseline and its height pushes
+    // the name down the line.
+    span.classList.add("fxline");
+    span.append(fxIcon(bonus.name), document.createTextNode(label));
     parent.append(span);
     return;
   }
   span.classList.add("chip");
   span.dataset.q = String(Catalog.quality(bonus.level));
-  span.append(document.createTextNode(label + " "));
+  span.append(fxIcon(bonus.name), document.createTextNode(label + " "));
   const level = document.createElement("i");
   level.textContent = Catalog.roman(bonus.level);
   span.append(level);
@@ -47,14 +60,21 @@ function bonusName(parent, bonus, bare, mark) {
   if (notes.length) {
     const remark = document.createElement("span");
     remark.className = "parts";
-    remark.textContent = " (" + notes.join(", ") + ")";
+    remark.textContent = "(" + notes.join(", ") + ")";
     parent.append(remark);
   }
 }
 
+// One list of bonuses on a line, comma separated. The comma is its own element so
+// a flex parent centres it with the chips rather than leaving it on the baseline.
 function items(parent, list, bare, marks) {
   list.forEach((bonus, i) => {
-    if (i) parent.append(document.createTextNode(", "));
+    if (i) {
+      const comma = document.createElement("span");
+      comma.className = "comma";
+      comma.textContent = ",";
+      parent.append(comma);
+    }
     bonusName(parent, bonus, bare, marks && marks.get(bonus.name));
   });
 }
@@ -69,31 +89,37 @@ function bonusLines(parent, list) {
   }
 }
 
-// One effect entry: the bonus name and what it is worth. A shortfall is named
-// but not priced, since the set does not hold it.
-function effectEntry(line, bonus, sign, held) {
-  const text = held ? currentVariant().effect(bonus.name, bonus.level) : "";
-  if (sign) line.append(document.createTextNode(sign + " "));
-  bonusName(line, bonus, held);
-  if (text) line.append(document.createTextNode(" " + text));
-  return !!text || !!sign;
-}
-
-// One line per entry, so each lines up with the bonus beside it.
-function effects(parent, list, signed) {
-  for (const item of list) {
-    const bonus = signed ? item.bonus : item;
-    const held = !signed || item.kind !== "minus";
-    const sign = signed ? (item.kind === "minus" ? "\u2212" : "+") : "";
+// The effects a set ends up with, one plain line each. Its own list, not a mirror
+// of the bonuses: a bonus the set falls short of grants nothing.
+function effects(parent, row) {
+  const held = new Map();
+  for (const bonus of row.plus) held.set(bonus.name, bonus);
+  for (const bonus of row.wanted) held.set(bonus.name, bonus);
+  const list = [...held.values()];
+  list.sort((a, b) => currentVariant().order[a.name] - currentVariant().order[b.name]);
+  for (const bonus of list) {
+    const text = currentVariant().effect(bonus.name, bonus.level);
     const line = document.createElement("div");
     line.className = "entry";
-    if (!effectEntry(line, bonus, sign, held)) line.classList.add("blank");
+    // `bare` drops the numeral: this column reports what the set does.
+    bonusName(line, bonus, true);
+    // Its own element, so the row's gap spaces it from the name.
+    if (text) {
+      const worth = document.createElement("span");
+      worth.textContent = text;
+      line.append(worth);
+    }
+    parent.append(line);
+  }
+  // Keep the cell's line height when a set grants nothing at all.
+  if (!list.length) {
+    const line = document.createElement("div");
+    line.className = "entry blank";
     parent.append(line);
   }
 }
 
-// Every surplus and shortfall in catalog order. Returned so the effects column
-// can restate it in the same order.
+// Every surplus and shortfall in catalog order, one signed line each.
 function totals(parent, row) {
   const parts = [];
   for (const bonus of row.plus) parts.push({ bonus, sign: "+", kind: "plus" });
@@ -105,11 +131,10 @@ function totals(parent, row) {
     const mark = document.createElement("b");
     mark.className = part.kind;
     mark.textContent = part.sign;
-    entry.append(mark, document.createTextNode(" "));
+    entry.append(mark);
     bonusName(entry, part.bonus);
     parent.append(entry);
   }
-  return parts;
 }
 
 function icon(name) {
