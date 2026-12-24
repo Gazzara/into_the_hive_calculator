@@ -15,7 +15,11 @@ function augMatches(aug, i, query) {
     if (!slot) continue;
     const row = variant.rowOf(slot.name);
     const names = [slot.name];
-    if (row && row.label) names.push(...row.label.split("/").map((part) => part.trim()));
+    if (row) {
+      names.push(row.name);
+      if (row.label) names.push(row.label);
+      if (row.also) names.push(...row.also);
+    }
     for (const name of names) {
       phrases.push(name, name + " " + Catalog.roman(slot.level), name + " " + slot.level);
     }
@@ -54,7 +58,7 @@ function aliasRow(name) {
 }
 
 function paintSelectColor(sel) {
-  const hit = view.ui.targets.find((bonus) => bonus.name === sel.value);
+  const hit = view.ui.targets.find((bonus) => bonus.name === bonusKey(sel.value));
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
@@ -64,6 +68,9 @@ function slotPicker(aug, i, slot, held) {
   group.className = "joined slot";
 
   const sel = bonusSelect(held ? held.name : "");
+  // A native option cannot carry an image, so the sprite sits over the box's own
+  // left edge and the text is padded clear of it.
+  const mark = fxIcon(sel.value);
   const level = document.createElement("select");
   level.className = "level";
   level.setAttribute("aria-label", "Level for augment " + (i + 1) + ", bonus entry " + (slot + 1));
@@ -85,6 +92,11 @@ function slotPicker(aug, i, slot, held) {
     level.value = String(current);
     level.disabled = !top;
     level.title = top ? currentVariant().effect(sel.value, current) : "";
+    // The sprite is white whatever the level; the chip behind it and the numeral
+    // carry the quality. A blank slot has no bonus to picture, and the fallback
+    // sprite would read as a broken image, so it is left out until one is picked.
+    mark.src = "icons/" + Catalog.icon(sel.value) + ".png";
+    mark.hidden = !sel.value;
     // The whole pair takes the level's quality.
     if (top) {
       group.dataset.q = String(Catalog.quality(current));
@@ -110,7 +122,7 @@ function slotPicker(aug, i, slot, held) {
   });
 
   paint();
-  group.append(sel, level);
+  group.append(mark, sel, level);
   return group;
 }
 
@@ -271,7 +283,7 @@ function addAugment(at) {
 function paintAugmentStats() {
   const rank = (slot) => {
     if (!slot) return 999;
-    const i = view.ui.targets.findIndex((bonus) => bonus.name === slot.name);
+    const i = view.ui.targets.findIndex((bonus) => bonus.name === bonusKey(slot.name));
     return i >= 0 ? i : 999;
   };
   const groups = new Map();

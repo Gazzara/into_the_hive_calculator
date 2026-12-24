@@ -5,6 +5,7 @@ const crypto = require("crypto");
 
 const here = __dirname;
 const PAGE = path.join(here, "index.html");
+const ICONS = path.join(here, "icons");
 
 const ASSETS = [
   "style.css",
@@ -18,9 +19,24 @@ const ASSETS = [
   "app.js"
 ];
 
+// Sprites are named by the CSS, not by index.html, so their names are hashed too:
+// a renamed or re-sliced icon then reaches a reader who has the old one cached.
+function iconNames() {
+  if (!fs.existsSync(ICONS)) return [];
+  return fs
+    .readdirSync(ICONS)
+    .filter((name) => name.endsWith(".png"))
+    .map((name) => path.join("icons", name))
+    .sort();
+}
+
 function digest() {
   const hash = crypto.createHash("sha256");
   for (const name of ASSETS) {
+    hash.update(name);
+    hash.update(fs.readFileSync(path.join(here, name)));
+  }
+  for (const name of iconNames()) {
     hash.update(name);
     hash.update(fs.readFileSync(path.join(here, name)));
   }
