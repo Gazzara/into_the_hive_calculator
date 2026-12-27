@@ -712,13 +712,17 @@ select option { background: #101218; color: var(--text); }
 /* The numeral keeps its quality color in the open list too. */
 select option[data-q] { color: var(--q); }
 
-/* The six quality tiers, each painting its numeral and box. */
-[data-q="1"] { --q: #ffffff; --q-bg: #4d525f; --q-line: #626879; }
-[data-q="2"] { --q: #8bf0a6; --q-bg: #1d5c31; --q-line: #2a7a44; }
-[data-q="3"] { --q: #9dcfff; --q-bg: #1b4675; --q-line: #275f9c; }
-[data-q="4"] { --q: #dca8ff; --q-bg: #4d2f6b; --q-line: #67418c; }
-[data-q="5"] { --q: #ffdf7a; --q-bg: #6b571a; --q-line: #8a7124; }
-[data-q="6"] { --q: #ff8a8a; --q-bg: #6e2727; --q-line: #8f3434; }
+/* The quality tiers, each painting its numeral and box. The label color is the
+   one the game prints the tier name in; the fill is that hue darkened to hold a
+   readable numeral. Levels above Mythic share one placeholder, in the orange-red
+   the six tiers leave open between Legendary and Mythic. */
+[data-q="1"] { --q: #f2efe5; --q-bg: #4f5259; --q-line: #88898a; }
+[data-q="2"] { --q: #8ce180; --q-bg: #1c5a13; --q-line: #438939; }
+[data-q="3"] { --q: #28bff0; --q-bg: #06475c; --q-line: #127190; }
+[data-q="4"] { --q: #c75ef3; --q-bg: #39044e; --q-line: #6b2488; }
+[data-q="5"] { --q: #ffb527; --q-bg: #6b4600; --q-line: #9f6d0e; }
+[data-q="6"] { --q: #f22c7e; --q-bg: #3a0319; --q-line: #7a113c; }
+[data-q="7"] { --q: #ff4d00; --q-bg: #322323; --q-line: #5f2c1b; }
 /* One chip: sprite, name, numeral. Every place a bonus is named follows this, so a
    level reads the same everywhere. */
 .chip {
