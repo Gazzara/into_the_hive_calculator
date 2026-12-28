@@ -598,21 +598,18 @@ td.ids, td.occ { white-space: nowrap; font-variant-numeric: tabular-nums; }
   padding: 0;
   white-space: nowrap;
 }
-/* An entry that fed an imperfect total, tinted where it sits on the augment cell:
-   green for a surplus, red for a shortfall. The text keeps its own color. It keeps
-   the chip's flex layout, or the sprite would fall back to the text baseline. */
-#resultsTable .mark-plus,
-#resultsTable .mark-minus {
+/* An entry the set should not carry: a bonus a target rules out, or one that runs
+   past its target. It keeps the chip's flex layout, or the sprite would fall back
+   to the text baseline. */
+#resultsTable .mark-bad {
   display: inline-flex;
   align-items: center;
   padding: 0 0.3em;
   border-radius: 3px;
+  background: #3a1d1d;
 }
-#resultsTable .mark-plus { background: #1d3a27; }
-#resultsTable .mark-minus { background: #3a1d1d; }
 /* The numeral is its own chip, so drop its fill inside a marked entry. */
-#resultsTable .mark-plus .chip,
-#resultsTable .mark-minus .chip { background: transparent; }
+#resultsTable .mark-bad .chip { background: transparent; }
 /* The table fits the block; the augments column takes exactly what it needs. */
 #resultsTable { width: 100%; }
 #resultsTable td.pieces, #resultsTable td.pieces > div { white-space: nowrap; }

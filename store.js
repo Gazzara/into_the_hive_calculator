@@ -93,8 +93,8 @@ var Store = (function () {
       autoCalc: false,
       ignoreExcludes: false,
       allowInclude: 1,
-      allowExclude: 0,
-      allowOverflow: 0
+      allowExclude: 1,
+      allowOverflow: 1
     };
   }
 

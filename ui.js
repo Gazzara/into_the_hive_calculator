@@ -48,7 +48,7 @@ function bonusColor(name) {
 }
 
 // One bonus as a chip: sprite, name in its color, level in its quality color.
-// `bare` drops the level; `mark` is "plus" or "minus" to tint an imperfect entry.
+// `bare` drops the level. `mark` tints an entry the set should not hold.
 function bonusName(parent, bonus, bare, mark) {
   const known = view.ui.targets.find((item) => item.name === bonusKey(bonus.name));
   // Input targets carry the merged label, e.g. "Swing Speed (Fire Rate)". Result

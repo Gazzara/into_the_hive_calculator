@@ -96,15 +96,12 @@ function paintResults() {
     const tr = document.createElement("tr");
     const pieces = document.createElement("td");
     pieces.className = "pieces";
-    // Tint each entry that fed a surplus or shortfall. A bonus with no target is
-    // signed in the totals column but is not an imperfection, so it stays plain.
+    // Only a bonus the set should not have carried is tinted: one a target rules
+    // out, or one a target already has enough of. A shortfall stays plain.
     const marks = new Map();
-    const targeted = (bonus) => {
-      const target = view.ui.targets.find((item) => item.name === bonusKey(bonus.name));
-      return !!target && target.target !== "any";
-    };
-    for (const bonus of row.plus) if (targeted(bonus)) marks.set(bonusKey(bonus.name), "plus");
-    for (const bonus of row.minus) marks.set(bonusKey(bonus.name), "minus");
+    for (const bonus of row.plus) {
+      if (bonus.unwanted || bonus.wasted) marks.set(bonusKey(bonus.name), "bad");
+    }
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       line.className = "augline";
