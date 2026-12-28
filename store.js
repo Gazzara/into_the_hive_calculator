@@ -90,7 +90,7 @@ var Store = (function () {
   function defaults() {
     return {
       pick: PICK,
-      autoCalc: true,
+      autoCalc: false,
       ignoreExcludes: false,
       allowInclude: 1,
       allowExclude: 0,
