@@ -62,6 +62,13 @@ function paintSelectColor(sel) {
   sel.className = "fx" + (hit ? " fx-" + hit.color : "");
 }
 
+// What a level is worth, under the name the game gives that level.
+function levelTip(name, level) {
+  const effect = currentVariant().effect(name, level);
+  const tier = Catalog.tier(level);
+  return effect && tier ? tier + ": " + effect : effect;
+}
+
 // One bonus entry on an augment row: the bonus and its level as one control.
 function slotPicker(aug, i, slot, held) {
   const group = document.createElement("span");
@@ -91,7 +98,7 @@ function slotPicker(aug, i, slot, held) {
     current = Math.min(current, top) || top;
     level.value = String(current);
     level.disabled = !top;
-    level.title = top ? currentVariant().effect(sel.value, current) : "";
+    level.title = top ? levelTip(sel.value, current) : "";
     // The sprite is white whatever the level; the chip behind it and the numeral
     // carry the quality. A blank slot has no bonus to picture, and the fallback
     // sprite would read as a broken image, so it is left out until one is picked.
@@ -115,7 +122,7 @@ function slotPicker(aug, i, slot, held) {
   });
   level.addEventListener("change", () => {
     current = Number(level.value);
-    level.title = currentVariant().effect(sel.value, current);
+    level.title = levelTip(sel.value, current);
     level.dataset.q = String(Catalog.quality(current));
     group.dataset.q = String(Catalog.quality(current));
     act({ op: "aug", i, field: "level", slot, level: current }, "results");

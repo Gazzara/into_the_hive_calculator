@@ -9,9 +9,11 @@ var Catalog = (function () {
   // entry a set can hold, so no allowance can usefully ask for more misses.
   var ENTRIES = PICK * SLOTS;
 
-  // Quality is the level a bonus is held at: white, green, blue, purple, yellow,
-  // then red from six up.
-  var QUALITY = 6;
+  // Quality is the level a bonus is held at. The game names six tiers, in this
+  // order, and prints the name in the tier's own color. A level above the last
+  // named tier keeps the last tier's placeholder, so the scale still has a stop.
+  var TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"];
+  var QUALITY = TIERS.length + 1;
 
   // The number at each level. Levels climb by `step` from the last listed value to
   // `peak`. A text ladder takes the first number in each line. A ladder that runs
@@ -508,6 +510,13 @@ var Catalog = (function () {
     return Math.min(QUALITY, n);
   }
 
+  // The tier name a level is held at. A level past the last named tier has none,
+  // so it is left unnamed rather than borrowing Mythic's name.
+  function tier(level) {
+    var n = quality(level);
+    return n >= 1 && n <= TIERS.length ? TIERS[n - 1] : "";
+  }
+
   // A target is the amount a set should reach, not a level: a level means a
   // different amount on each ladder. Amounts are magnitudes, so a downward
   // ladder compares like any other.
@@ -593,6 +602,7 @@ var Catalog = (function () {
     bonusCount: bonusCount,
     entryRange: entryRange,
     quality: quality,
+    tier: tier,
     targetAmounts: targetAmounts,
     targetAmount: targetAmount,
     targetOp: targetOp,
