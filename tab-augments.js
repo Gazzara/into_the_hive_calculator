@@ -277,11 +277,10 @@ function addAugment(at) {
   const rows = $("augments").querySelectorAll("tr.aug");
   const added = at === undefined ? rows[rows.length - 1] : rows[at];
   if (!added) return;
-  const block = added.closest(".block");
-  if (block) {
-    const box = block.getBoundingClientRect();
-    window.scrollBy({ top: box.bottom - window.innerHeight + 12, behavior: "smooth" });
-  }
+
+  const box = added.getBoundingClientRect();
+  const over = box.bottom + 12 - window.innerHeight;
+  if (over > 0) window.scrollBy({ top: over, behavior: "smooth" });
   const first = added.querySelector("select.fx");
   if (first) first.focus({ preventScroll: true });
 }

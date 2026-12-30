@@ -96,15 +96,12 @@ function paintResults() {
     const tr = document.createElement("tr");
     const pieces = document.createElement("td");
     pieces.className = "pieces";
-    // Tint each entry that fed a surplus or shortfall. A bonus with no target is
-    // signed in the totals column but is not an imperfection, so it stays plain.
+    // Only a bonus the set should not have carried is tinted: one a target rules
+    // out, or one a target already has enough of. A shortfall stays plain.
     const marks = new Map();
-    const targeted = (bonus) => {
-      const target = view.ui.targets.find((item) => item.name === bonusKey(bonus.name));
-      return !!target && target.target !== "any";
-    };
-    for (const bonus of row.plus) if (targeted(bonus)) marks.set(bonusKey(bonus.name), "plus");
-    for (const bonus of row.minus) marks.set(bonusKey(bonus.name), "minus");
+    for (const bonus of row.plus) {
+      if (bonus.unwanted || bonus.wasted) marks.set(bonusKey(bonus.name), "bad");
+    }
     for (const piece of row.pieces) {
       const line = document.createElement("div");
       line.className = "augline";
@@ -502,16 +499,28 @@ function bonusPicker(bonus, levelCell, countCell) {
   };
 
   // The next stop in the direction asked, or undefined at the end of the list.
-  // A target between two stops, e.g. from a preset, moves to the stop past it.
+  // A target that is not a stop itself, such as a rung inside an entry group or
+  // an amount from a preset, moves to the stop past it in the direction asked.
   const stopFor = (delta) => {
     const list = walk();
     const at = list.indexOf(here());
     if (at >= 0) return list[at + delta];
+    // Any and No are stops, so what is left here is a numeric amount that is not
+    // a group end. Its place in the list decides which stop is next to it.
+    const order = targetChoices(bonus).map((choice) => choice.value);
+    const pos = order.indexOf(here());
+    if (pos >= 0) {
+      return delta > 0
+        ? list.find((value) => order.indexOf(value) > pos)
+        : list.filter((value) => order.indexOf(value) < pos).pop();
+    }
+    // Not on the ladder at all. Count where it would be inserted, which is past
+    // No and Any and past every amount below it.
     const now = Number(here());
-    const amounts = list.filter((value) => value !== "no" && value !== "any");
+    const insert = 2 + order.filter((value) => value !== "no" && value !== "any" && Number(value) < now).length;
     return delta > 0
-      ? amounts.find((value) => Number(value) > now)
-      : amounts.filter((value) => Number(value) < now).pop();
+      ? list.find((value) => order.indexOf(value) >= insert)
+      : list.filter((value) => order.indexOf(value) < insert).pop();
   };
 
   const step = (delta) => {

@@ -54,19 +54,23 @@ var Search = (function () {
     return slot[2] === 0 ? [short, above, 0] : [short, 0, above];
   }
 
-  // Allowances count bonuses, not levels.
-  function tally(counts, slots) {
+  // Allowances count bonuses, not levels. `pastCap` counts the entries that landed
+  // on a bonus already at its cap. The amount stops at the cap, so those entries
+  // leave no surplus of their own to count.
+  function tally(counts, slots, pastCap) {
     var short = 0;
     var unwanted = 0;
     var overflow = 0;
     var disc = [];
     for (var i = 0; i < slots.length; i++) {
       var gap = split(slots[i], counts[i]);
+      var past = pastCap && pastCap[i] ? 1 : 0;
+      var over = gap[1] + gap[2] || past;
       if (gap[0]) short += 1;
-      if (gap[1]) unwanted += 1;
-      if (gap[2]) overflow += 1;
+      if (over && slots[i][2] === 0) unwanted += 1;
+      else if (over) overflow += 1;
       for (var s = 0; s < gap[0]; s++) disc.push([i, 0]);
-      for (var u = 0; u < gap[1] + gap[2]; u++) disc.push([i, 1]);
+      for (var u = 0; u < Math.max(gap[1] + gap[2], past); u++) disc.push([i, 1]);
     }
     return [short, unwanted, overflow, disc];
   }
@@ -94,6 +98,7 @@ var Search = (function () {
     var order = variant.order;
     var counts = new Array(bonuses.length).fill(0);
     var parts = [];
+    var pastCap = new Array(bonuses.length).fill(0);
     for (var i = 0; i < bonuses.length; i++) parts.push([]);
     for (var k = 0; k < combo.length; k++) {
       var held = data[combo[k]].bonuses;
@@ -106,6 +111,7 @@ var Search = (function () {
         if (at === undefined) continue;
         var amount = variant.amount(slot.name, slot.level);
         parts[at].push(slot.level);
+        if (counts[at] >= bonuses[at].maxAmount && bonuses[at].maxAmount > 0) pastCap[at] += 1;
         counts[at] = Math.min(counts[at] + amount, bonuses[at].maxAmount);
       }
     }
@@ -131,7 +137,8 @@ var Search = (function () {
         room -= worth;
       }
       var gap = split(slots[index], have);
-      if (gap[1] || gap[2]) outside += 1;
+      var past = pastCap[index];
+      if (gap[1] || gap[2] || past) outside += 1;
       if (gap[0]) {
         minus.push({ name: name, level: variant.levelAt(name, gap[0]), amount: gap[0], parts: [], partial: 0 });
       } else if (!have) {
@@ -144,8 +151,13 @@ var Search = (function () {
           parts: made,
           partial: partial
         };
-        if (gap[1] || gap[2] || made.length > slots[index][4]) plus.push(shown);
-        else wanted.push(shown);
+        if (gap[1] || gap[2] || past || made.length > slots[index][4]) {
+          shown.unwanted = !!gap[1];
+          shown.wasted = !!(gap[2] || past);
+          plus.push(shown);
+        } else {
+          wanted.push(shown);
+        }
       }
     }
     var pieces = [];
@@ -299,6 +311,7 @@ var Search = (function () {
     var slots = setup.slots;
     var reach = setup.reach;
     var counts = setup.counts;
+    var pastCap = new Array(slots.length).fill(0);
     var combo = [];
     var size = picks.length;
     var allowIn = setup.allowInclude;
@@ -308,7 +321,7 @@ var Search = (function () {
     function walk(start, depth, missing, unwanted, overflow, skips, rest, wanted) {
       var room = pick - depth;
       if (room === 0) {
-        onLeaf(tally(counts, slots), skips, rest, wanted, combo);
+        onLeaf(tally(counts, slots, pastCap), skips, rest, wanted, combo);
         return;
       }
       room -= 1;
@@ -319,6 +332,10 @@ var Search = (function () {
         var first = wanted;
         var idle = rest;
         var undo = [];
+        var pastUndo = [];
+        // Whether the bonus already counted as over before this augment, so one
+        // bonus only ever adds one to its allowance.
+        var wasOver = [];
         for (var e = 0; e < held.length; e++) {
           var index = held[e][0];
           var cap = slots[index][3];
@@ -328,11 +345,17 @@ var Search = (function () {
           }
           var before = split(slots[index], counts[index]);
           undo.push(counts[index]);
+          pastUndo.push(pastCap[index]);
+          wasOver.push(before[1] || before[2] || pastCap[index] > 0);
+          if (counts[index] >= cap && cap > 0) pastCap[index] += 1;
           counts[index] = Math.min(counts[index] + held[e][1], cap);
           var after = split(slots[index], counts[index]);
           if (before[0] && !after[0]) gain += 1;
-          if (!before[1] && after[1]) extra += 1;
-          if (!before[2] && after[2]) over += 1;
+          var isOver = after[1] || after[2] || pastCap[index] > 0;
+          if (isOver && !wasOver[e]) {
+            if (slots[index][2] === 0) extra += 1;
+            else over += 1;
+          }
         }
         var miss = missing - gain;
         var bad = unwanted + extra;
@@ -345,6 +368,7 @@ var Search = (function () {
         // Reverse order, since one augment may list the same bonus twice.
         for (var back = held.length - 1; back >= 0; back--) {
           counts[held[back][0]] = undo[back];
+          pastCap[held[back][0]] = pastUndo[back];
         }
       }
     }
